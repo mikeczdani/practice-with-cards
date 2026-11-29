@@ -384,6 +384,7 @@ function handleBankFile(file) {
 $('file-input').addEventListener('change', (e) => {
   handleBankFile(e.target.files[0]);
   e.target.value = '';
+  e.target.blur(); // a billentyűparancsok a feltöltés után is működjenek
 });
 
 const dropZone = $('drop-zone');
@@ -392,6 +393,133 @@ const dropZone = $('drop-zone');
 ['dragleave', 'drop'].forEach((ev) =>
   dropZone.addEventListener(ev, (e) => { e.preventDefault(); dropZone.classList.remove('is-dragover'); }));
 dropZone.addEventListener('drop', (e) => handleBankFile(e.dataTransfer.files[0]));
+
+/* ---------- AI prompt a kérdésbank generálásához ---------- */
+
+function buildBankPrompt() {
+  // A példák ugyanazt a szerkezetet követik, amit a feltöltés ellenőrzése elfogad
+  const mcqExample = {
+    id: 1,
+    type: 'mcq',
+    category: 'Nova',
+    question: 'Melyik Nova gépkezelési művelet szabadítja fel teljesen a compute node erőforrásait?',
+    options: ['Pause', 'Suspend', 'Stop (SHUTOFF)', 'Shelve (SHELVED_OFFLOADED)'],
+    correctAnswer: 3,
+    explanation: 'Egyedül a Shelve veszi le a példányt a compute node-ról, a többi művelet foglalva tartja az erőforrásokat.',
+  };
+  const matchingExample = {
+    id: 2,
+    type: 'matching',
+    category: 'OpenStack alapok',
+    question: 'Párosítsd az OpenStack szolgáltatásokat az AWS megfelelőjükkel!',
+    leftItems: [
+      { id: '1', text: 'Keystone' },
+      { id: '2', text: 'Glance' },
+      { id: '3', text: 'Cinder' },
+    ],
+    rightItems: [
+      { id: 'A', text: 'AWS EBS' },
+      { id: 'B', text: 'AWS IAM' },
+      { id: 'C', text: 'AWS AMI' },
+    ],
+    correctMatches: { '1': 'B', '2': 'C', '3': 'A' },
+    explanation: 'Keystone = IAM, Glance = AMI, Cinder = EBS.',
+  };
+  const wrapperExample = {
+    title: 'Tárgy neve – Teljes ZH kérdésbank (N kérdés)',
+    version: '1.0',
+    totalQuestions: 2,
+    questions: [mcqExample, matchingExample],
+  };
+
+  return [
+    'Feladatod: a mellékelt dokumentumokból (jegyzet, előadás, labor anyag) készíts gyakorló kérdésbankot egy kvízalkalmazáshoz.',
+    'A kimenet EGYETLEN érvényes JSON legyen, pontosan az alábbi szerkezetben. Az alkalmazás szigorúan ellenőrzi a formátumot, ezért a mezőneveket, típusokat és a szerkezetet pontosan tartsd.',
+    '',
+    '## Kimeneti formátum',
+    'Csak a nyers JSON-t add vissza: ne legyen előtte vagy utána magyarázat, ne használj markdown kódblokkot (```), és ne legyenek benne kommentek vagy záró vesszők.',
+    'Szerkezet és példa (a tartalmat cseréld a dokumentumok alapján készült kérdésekre):',
+    JSON.stringify(wrapperExample, null, 2),
+    '',
+    '## Felső szintű mezők',
+    '- title: a kérdésbank neve (szöveg).',
+    '- version: "1.0" (szöveg).',
+    '- totalQuestions: a questions tömb elemszáma (egész szám), pontosan egyezzen a tényleges darabszámmal.',
+    '- questions: a kérdések tömbje.',
+    '',
+    '## Közös mezők minden kérdésnél',
+    '- id: egész szám, 1-től kezdve folyamatosan növekvő, nem ismétlődhet.',
+    '- type: pontosan "mcq" vagy "matching".',
+    '- category: rövid témakör-név (szöveg). Használj következetes, ismétlődő kategórianeveket (például a tananyag fejezetei szerint), mert az alkalmazás ezek alapján szűr.',
+    '- question: a kérdés szövege.',
+    '- explanation: 1-2 mondatos magyarázat, miért helyes a válasz. Mindig legyen kitöltve.',
+    '',
+    '## "mcq" (feleletválasztós) kérdés',
+    '- options: pontosan 4 db, egymástól különböző szöveg (string tömb). A rossz válaszok legyenek hihetők, de egyértelműen hibásak.',
+    '- correctAnswer: a helyes opció 0-tól induló indexe (egész szám, 0-3). Ez NEM szöveg és NEM 1-től számozott.',
+    '- A helyes válasz helyét változtasd: nagyjából egyenletesen oszoljon el a 0, 1, 2, 3 index között.',
+    '- Ne használj "Mindegyik helyes" vagy "Egyik sem" típusú opciót.',
+    '',
+    '## "matching" (párosítós) kérdés',
+    '- leftItems: tömb, elemei {"id": "1", "text": "..."} alakúak. Az id szöveg: "1", "2", "3", ...',
+    '- rightItems: tömb, elemei {"id": "A", "text": "..."} alakúak. Az id szöveg: "A", "B", "C", ...',
+    '- correctMatches: objektum, a kulcs a bal oldali id, az érték a jobb oldali id (például {"1": "B", "2": "A"}).',
+    '- A párosítás pontosan egy-az-egyhez legyen: leftItems és rightItems elemszáma megegyezik (3-5 elem), és minden jobb oldali id pontosan egyszer szerepel a correctMatches értékei között.',
+    '- A jobb oldali elemek sorrendje legyen összekeverve, ne ugyanabban a sorrendben álljanak, mint a bal oldaliak.',
+    '- A matching kérdésnél NEM kell options és correctAnswer mező, az mcq-nál pedig NEM kell leftItems, rightItems és correctMatches.',
+    '',
+    '## Tartalmi szabályok',
+    '- Kizárólag a mellékelt dokumentumok tartalmára támaszkodj. Ne találj ki tényeket, és ne használj külső tudást, ami ellentmond a dokumentumoknak.',
+    '- Fedd le egyenletesen a teljes anyagot, minden fontos témakörből legyen kérdés. Ne ismételd ugyanazt a kérdést kicsit átfogalmazva.',
+    '- Keverd a nehézségeket: definíciók, összehasonlítások, működési részletek, számolós vagy forgatókönyv-alapú kérdések.',
+    '- Ha az előadás és a labor anyag eltér egymástól, érdemes külön kérdést készíteni a különbségre, és a kérdésben jelöld, melyik anyagra vonatkozik.',
+    '- Arány: a kérdések körülbelül 85-90%-a legyen "mcq", a többi "matching".',
+    '- Alapértelmezett darabszám: 60 kérdés, kivéve ha a felhasználó más mennyiséget kér.',
+    '- A kérdések és magyarázatok nyelve a dokumentumok nyelve legyen (alapértelmezésben magyar), a szakkifejezéseket hagyd az eredeti angol alakjukban.',
+    '',
+    '## Ellenőrzés a válasz előtt',
+    'Mielőtt visszaadod a JSON-t, ellenőrizd magadban:',
+    '1. Érvényes JSON (idézőjelek, vesszők, zárójelek rendben).',
+    '2. A totalQuestions egyezik a questions elemszámával, az id-k 1-től folyamatosak.',
+    '3. Minden mcq-ban pontosan 4 opció van, és a correctAnswer 0-3 közötti egész szám, ami a valóban helyes opcióra mutat.',
+    '4. Minden matching-ben a leftItems és rightItems elemszáma egyezik, a correctMatches minden bal id-hoz pontosan egy, egyedi jobb id-t rendel.',
+    '5. Minden kérdésnek van category és explanation mezője.',
+    '',
+    'Add vissza most a kész JSON-t, semmi mást.',
+  ].join('\n');
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  // Tartalék megoldás régebbi böngészőkre vagy nem biztonságos környezetre
+  const ta = el('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  if (!ok) throw new Error('A másolás nem támogatott.');
+}
+
+let promptFeedbackTimer = null;
+$('btn-copy-prompt').addEventListener('click', async () => {
+  const msg = $('load-message');
+  clearTimeout(promptFeedbackTimer);
+  try {
+    await copyTextToClipboard(buildBankPrompt());
+    msg.textContent = 'A prompt a vágólapra került. Illeszd be egy AI-nak a jegyzeteid mellé, a kapott JSON-t pedig töltsd fel ide.';
+  } catch (err) {
+    console.warn('A prompt másolása sikertelen:', err);
+    msg.textContent = 'A vágólapra másolás nem sikerült. Engedélyezd a vágólap-hozzáférést, vagy próbáld újra.';
+  }
+  promptFeedbackTimer = setTimeout(() => { msg.textContent = ''; }, 6000);
+});
 
 $('btn-change-bank').addEventListener('click', () => showUploadScreen());
 $('btn-back-to-quiz').addEventListener('click', resumeRound);
@@ -691,7 +819,8 @@ $('btn-retry-wrong').addEventListener('click', () => {
   const wrongQuestions = state.results.filter((r) => !r.correct).map((r) => r.question);
   startRound(wrongQuestions);
 });
-$('category-select').addEventListener('change', () => {
+$('category-select').addEventListener('change', (e) => {
+  e.target.blur(); // a fókusz ne ragadjon a legördülőn, különben a billentyűparancsok nem működnének
   // A bank képernyőről az aktuális kategóriát választva ott folytatjuk, ahol tartottunk
   if (state.returnTo && $('category-select').value === state.activeCategory) {
     resumeRound();
@@ -702,8 +831,12 @@ $('category-select').addEventListener('change', () => {
 $('shuffle-toggle').addEventListener('change', () => state.bank.length && startRound());
 
 document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  // Legördülőkben és fájlmezőben a billentyűk a saját működésüket szolgálják
   if (e.target.matches('select, input[type="file"]')) return;
   if ($('quiz-card').classList.contains('hidden')) return;
+  // Fókuszban lévő gombnál az Enter a gomb saját műveletét indítja
+  if (e.key === 'Enter' && e.target.closest('button, a')) return;
 
   if (e.key === 'Enter') {
     e.preventDefault();
