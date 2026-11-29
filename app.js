@@ -34,6 +34,8 @@ const state = {
   xp: Number(localStorage.getItem(XP_STORAGE_KEY)) || 0,
   rankIdx: 0,
   streak: 0,
+  activeCategory: ALL_CATEGORIES,  // a futó kör kategóriája
+  returnTo: null,                  // 'quiz-card' | 'summary', ha a bank képernyőn vagyunk
 };
 
 /* ---------- Segédfüggvények ---------- */
@@ -308,13 +310,37 @@ function initBank(data) {
 }
 
 function showUploadScreen(message = '') {
+  // Megjegyezzük, melyik nézetből jöttünk, hogy vissza lehessen térni
+  if (!$('quiz-card').classList.contains('hidden')) state.returnTo = 'quiz-card';
+  else if (!$('summary').classList.contains('hidden')) state.returnTo = 'summary';
+  if (!state.bank.length || !state.deck.length) state.returnTo = null;
+
   show('quiz-card', false);
   show('summary', false);
   show('load-state', true);
   show('btn-change-bank', state.bank.length > 0);
+  show('btn-back-to-quiz', !!state.returnTo);
   $('load-message').textContent = message;
-  $('progress-text').textContent = '00 / 00';
-  $('progress-fill').style.width = '0%';
+
+  const sel = $('category-select');
+  if (state.returnTo) {
+    // Nincs kiválasztott elem, így az aktuális kategória újraválasztása is change eseményt vált ki
+    sel.selectedIndex = -1;
+  } else {
+    $('progress-text').textContent = '00 / 00';
+    $('progress-fill').style.width = '0%';
+  }
+}
+
+function resumeRound() {
+  if (!state.returnTo) return false;
+  const view = state.returnTo;
+  state.returnTo = null;
+  $('category-select').value = state.activeCategory;
+  show('load-state', false);
+  show(view, true);
+  if (view === 'quiz-card') updateProgress();
+  return true;
 }
 
 function loadBank() {
@@ -368,6 +394,7 @@ const dropZone = $('drop-zone');
 dropZone.addEventListener('drop', (e) => handleBankFile(e.dataTransfer.files[0]));
 
 $('btn-change-bank').addEventListener('click', () => showUploadScreen());
+$('btn-back-to-quiz').addEventListener('click', resumeRound);
 
 function buildCategorySelect() {
   const sel = $('category-select');
@@ -391,8 +418,14 @@ function startRound(questions) {
   let pool = questions;
   if (!pool) {
     const cat = $('category-select').value;
+    state.activeCategory = cat;
     pool = cat === ALL_CATEGORIES ? state.bank : state.bank.filter((q) => q.category === cat);
+  } else {
+    // "Hibásak újra" kör: a kategóriaválasztó visszaáll az aktív kategóriára
+    $('category-select').value = state.activeCategory;
   }
+  state.returnTo = null;
+  show('btn-back-to-quiz', false);
   state.deck = $('shuffle-toggle').checked ? shuffle(pool) : pool.slice();
   state.idx = 0;
   state.results = [];
@@ -655,7 +688,14 @@ $('btn-retry-wrong').addEventListener('click', () => {
   const wrongQuestions = state.results.filter((r) => !r.correct).map((r) => r.question);
   startRound(wrongQuestions);
 });
-$('category-select').addEventListener('change', () => startRound());
+$('category-select').addEventListener('change', () => {
+  // A bank képernyőről az aktuális kategóriát választva ott folytatjuk, ahol tartottunk
+  if (state.returnTo && $('category-select').value === state.activeCategory) {
+    resumeRound();
+    return;
+  }
+  startRound();
+});
 $('shuffle-toggle').addEventListener('change', () => state.bank.length && startRound());
 
 document.addEventListener('keydown', (e) => {
