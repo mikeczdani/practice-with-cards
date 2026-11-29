@@ -309,3 +309,7 @@ html:not(.light) .hover\:border-slate-600:hover { border-color: #737373; }
 html:not(.light) .accent-slate-200 { accent-color: #e5e5e5; }
 html:not(.light) .selection\:bg-slate-700 ::selection,
 html:not(.light) .selection\:bg-slate-700::selection { background-color: #404040; color: #ffffff; }
+
+/* Streak szint szerinti csíkszín helyes válasznál (a piros hibás marad). Mindkét témában érvényes. */
+html body .status-strip.is-correct.strip-tier-2 { background-color: #22d3ee; }
+html body .status-strip.is-correct.strip-tier-3 { background-color: #facc15; }

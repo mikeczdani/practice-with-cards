@@ -590,7 +590,7 @@ function renderQuestion() {
   const q = state.deck[state.idx];
 
   updateProgress();
-  $('status-strip').classList.remove('is-correct', 'is-wrong');
+  $('status-strip').classList.remove('is-correct', 'is-wrong', 'strip-tier-2', 'strip-tier-3');
   $('q-index-label').textContent = pad(state.idx + 1);
   $('q-category-label').textContent = q.category || '';
   $('q-type-label').textContent = q.type === 'mcq' ? 'MCQ' : 'MATCH';
@@ -770,6 +770,11 @@ function triggerCardFeedback(isCorrect) {
 
   state.streak = isCorrect ? state.streak + 1 : 0;
   updateStreakVisuals();
+
+  // A bal oldali csík a streak szintjének színét veszi fel (csak helyes válasznál, a hibás marad piros)
+  strip.classList.remove('strip-tier-2', 'strip-tier-3');
+  if (isCorrect && state.streak >= 10) strip.classList.add('strip-tier-3');
+  else if (isCorrect && state.streak >= 5) strip.classList.add('strip-tier-2');
 
   const rect = card.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
