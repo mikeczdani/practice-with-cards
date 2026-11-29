@@ -271,3 +271,15 @@ html.light .mcq-row input:checked + .mcq-box { background: #0f172a; border-color
   100% { box-shadow: 0 0 28px 14px rgba(8, 145, 178, 0); border-color: #e2e8f0; background-color: #ffffff; }
 }
 html.light .rank-flash { animation-name: rank-up-flash-light; }
+
+.theme-btn {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  line-height: 1;
+  flex-shrink: 0;
+}

@@ -726,7 +726,8 @@ function applyTheme(theme) {
   root.classList.toggle('dark', !light);
 
   const btn = $('theme-toggle');
-  btn.textContent = light ? '☾ SÖTÉT' : '☀ VILÁGOS';
+  btn.textContent = light ? '☾' : '☀';
+  btn.title = light ? 'Váltás sötét témára' : 'Váltás világos témára';
   btn.setAttribute('aria-pressed', String(light));
 }
 
