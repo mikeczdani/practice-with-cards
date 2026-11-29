@@ -5,6 +5,23 @@ const XP_PER_CORRECT = 25;
 const XP_STORAGE_KEY = 'zh-practice-xp';
 const ALL_CATEGORIES = '__all__';
 
+// Rangok a 120 kérdéses bankhoz skálázva (kérdésenként 25 XP)
+const RANKS = [
+  { minXp: 0, name: 'CLOUD NOVICE', color: 'text-slate-400', bar: 'bg-slate-400' },
+  { minXp: 300, name: 'NODE OPERATOR', color: 'text-emerald-400', bar: 'bg-emerald-400' },
+  { minXp: 750, name: 'STACK ARCHITECT', color: 'text-cyan-400', bar: 'bg-cyan-400' },
+  { minXp: 1500, name: 'HYPERVISOR MASTER', color: 'text-amber-400', bar: 'bg-amber-400' },
+  { minXp: 2400, name: 'CLOUD OVERLORD', color: 'text-purple-400', bar: 'bg-purple-400' },
+];
+
+const MILESTONE_LABELS = {
+  3: '3x STREAK!',
+  5: '5x STREAK!',
+  10: '10x UNSTOPPABLE!',
+  15: '15x HYPERVISOR!',
+  20: '20x OVERLORD!',
+};
+
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -15,6 +32,8 @@ const state = {
   results: [],         // { question, correct } az aktuális körben
   mcqOrder: [],        // az aktuális MCQ opciók eredeti indexei megjelenítési sorrendben
   xp: Number(localStorage.getItem(XP_STORAGE_KEY)) || 0,
+  rankIdx: 0,
+  streak: 0,
 };
 
 /* ---------- Segédfüggvények ---------- */
@@ -133,15 +152,113 @@ function renderXp(value) {
   $('xp-value').textContent = Math.round(value);
 }
 
+function rankIndexForXp(val) {
+  let idx = 0;
+  RANKS.forEach((r, i) => { if (val >= r.minXp) idx = i; });
+  return idx;
+}
+
+function updateRankUI(leveledUp = false) {
+  const idx = rankIndexForXp(state.xp);
+  const rank = RANKS[idx];
+  const next = RANKS[idx + 1] || null;
+
+  const badge = $('rank-badge');
+  badge.textContent = rank.name;
+  badge.className = `font-mono text-[9px] sm:text-[10px] font-bold tracking-[0.14em] uppercase truncate ${rank.color}`;
+
+  let pct = 100;
+  if (next) {
+    pct = Math.round(((state.xp - rank.minXp) / (next.minXp - rank.minXp)) * 100);
+    pct = Math.min(100, Math.max(0, pct));
+  }
+  const bar = $('rank-progress-fill');
+  bar.style.width = `${pct}%`;
+  bar.className = `h-full transition-all duration-300 ${rank.bar}`;
+
+  if (leveledUp) {
+    const pill = $('xp-pill');
+    pill.classList.remove('rank-flash');
+    void pill.offsetWidth;
+    pill.classList.add('rank-flash');
+    showRankUpBanner(rank.name);
+  }
+}
+
+function showRankUpBanner(rankName) {
+  const banner = el('div', 'xp-popup text-xs sm:text-sm font-mono uppercase tracking-[0.2em] text-cyan-300 bg-[#0f1117] border border-cyan-400/60 px-3 py-1 rounded', `RANK UP → ${rankName}`);
+  banner.style.left = `${window.innerWidth - 130}px`;
+  banner.style.top = '78px';
+  document.body.appendChild(banner);
+  setTimeout(() => banner.remove(), 1200);
+}
+
+/* ---------- Streak ---------- */
+
+const STREAK_BADGE_BASE = 'font-mono text-[11px] font-bold tracking-widest px-2 py-1 rounded border';
+
+function updateStreakVisuals() {
+  const card = $('quiz-card');
+  const badge = $('streak-badge');
+  card.classList.remove('streak-tier-1', 'streak-tier-2', 'streak-tier-3');
+
+  if (state.streak < 2) {
+    badge.classList.add('hidden');
+    return;
+  }
+
+  badge.textContent = `${state.streak}x STREAK`;
+  if (state.streak >= 10) {
+    card.classList.add('streak-tier-3');
+    badge.className = `${STREAK_BADGE_BASE} border-amber-400/60 bg-amber-400/15 text-amber-300`;
+  } else if (state.streak >= 5) {
+    card.classList.add('streak-tier-2');
+    badge.className = `${STREAK_BADGE_BASE} border-cyan-400/60 bg-cyan-400/15 text-cyan-300`;
+  } else {
+    card.classList.add('streak-tier-1');
+    badge.className = `${STREAK_BADGE_BASE} border-emerald-500/50 bg-emerald-500/10 text-emerald-400`;
+  }
+}
+
+function isMilestoneStreak(val) {
+  return val === 3 || val === 5 || (val >= 10 && val % 5 === 0);
+}
+
+function triggerMilestoneAnimation(val) {
+  const label = MILESTONE_LABELS[val] || `${val}x STREAK!`;
+  const mythic = val >= 10;
+  const cyan = val >= 5 && val < 10;
+
+  const wave = el('div', 'streak-shockwave');
+  wave.style.borderColor = mythic ? '#facc15' : cyan ? '#22d3ee' : '#10b981';
+  document.body.appendChild(wave);
+  setTimeout(() => wave.remove(), 1000);
+
+  const banner = el('div', 'milestone-banner');
+  banner.appendChild(el('div', 'font-mono text-[11px] uppercase tracking-[0.35em] text-slate-300 mb-1', 'MILESTONE REACHED'));
+  const textColor = mythic ? 'text-amber-300' : cyan ? 'text-cyan-300' : 'text-emerald-400';
+  banner.appendChild(el('div', `font-display font-extrabold text-3xl sm:text-5xl ${textColor}`, label));
+  document.body.appendChild(banner);
+  setTimeout(() => banner.remove(), 1500);
+
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+  for (let i = 0; i < 85; i++) particles.push(new GeometricParticle(cx, cy, 'milestone'));
+}
+
 function addXp(amount) {
   const start = state.xp;
   const end = start + amount;
   state.xp = end;
   localStorage.setItem(XP_STORAGE_KEY, String(end));
 
+  const newRank = rankIndexForXp(end);
+  const leveledUp = newRank > state.rankIdx;
+  state.rankIdx = newRank;
+
   const pill = $('xp-pill');
-  pill.classList.add('scale-105', 'border-emerald-500');
-  setTimeout(() => pill.classList.remove('scale-105', 'border-emerald-500'), 280);
+  pill.classList.add('scale-105');
+  setTimeout(() => pill.classList.remove('scale-105'), 280);
 
   const duration = 380;
   const t0 = performance.now();
@@ -151,6 +268,8 @@ function addXp(amount) {
     if (p < 1) requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
+
+  updateRankUI(leveledUp);
 }
 
 function showFloatingXp(x, y) {
@@ -225,6 +344,8 @@ function startRound(questions) {
   state.deck = $('shuffle-toggle').checked ? shuffle(pool) : pool.slice();
   state.idx = 0;
   state.results = [];
+  state.streak = 0;
+  updateStreakVisuals();
 
   show('load-state', false);
   show('summary', false);
@@ -399,6 +520,9 @@ function triggerCardFeedback(isCorrect) {
   strip.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
   [card, stage].forEach((n) => n.classList.add(isCorrect ? 'shake-ok' : 'shake-err'));
 
+  state.streak = isCorrect ? state.streak + 1 : 0;
+  updateStreakVisuals();
+
   const rect = card.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
@@ -406,12 +530,35 @@ function triggerCardFeedback(isCorrect) {
   for (let i = 0; i < total; i++) {
     const ox = (Math.random() - 0.5) * rect.width * 0.55;
     const oy = (Math.random() - 0.5) * rect.height * 0.55;
-    particles.push(new GeometricParticle(cx + ox, cy + oy, isCorrect));
+    particles.push(new GeometricParticle(cx + ox, cy + oy, isCorrect ? 'success' : 'error'));
   }
 
   if (isCorrect) {
     showFloatingXp(cx, cy);
     addXp(XP_PER_CORRECT);
+    if (isMilestoneStreak(state.streak)) triggerMilestoneAnimation(state.streak);
+  }
+}
+
+/* Teszt: azonnali helyes válasz (streak és rang kipróbálásához) */
+function simulateQuickHit() {
+  if ($('quiz-card').classList.contains('hidden')) return;
+  const q = state.deck[state.idx];
+  if (!state.evaluated) {
+    if (q.type === 'mcq') {
+      const radio = document.querySelector(`input[name="current_mcq"][value="${q.correctAnswer}"]`);
+      if (radio) radio.checked = true;
+    } else {
+      document.querySelectorAll('.match-dd').forEach((sel) => {
+        sel.value = q.correctMatches[sel.dataset.leftId];
+      });
+    }
+    checkCurrentQuestion();
+  } else if (state.idx < state.deck.length - 1) {
+    nextQuestion();
+    setTimeout(simulateQuickHit, 60);
+  } else {
+    nextQuestion();
   }
 }
 
@@ -449,6 +596,7 @@ function showSummary() {
 
 $('btn-check').addEventListener('click', checkCurrentQuestion);
 $('btn-next').addEventListener('click', nextQuestion);
+$('btn-quick-hit').addEventListener('click', simulateQuickHit);
 $('btn-restart').addEventListener('click', () => state.bank.length && startRound());
 $('btn-summary-restart').addEventListener('click', () => startRound());
 $('btn-retry-wrong').addEventListener('click', () => {
@@ -473,4 +621,6 @@ document.addEventListener('keydown', (e) => {
 });
 
 renderXp(state.xp);
+state.rankIdx = rankIndexForXp(state.xp);
+updateRankUI(false);
 loadBank();
