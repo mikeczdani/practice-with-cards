@@ -202,14 +202,15 @@ function showRankUpBanner(rankName) {
 
 /* ---------- Streak ---------- */
 
-const STREAK_BADGE_BASE = 'font-mono text-[11px] font-bold tracking-widest px-2 py-1 rounded border';
+const STREAK_BADGE_BASE = 'self-start mb-3 font-mono text-[11px] font-bold tracking-widest px-2 py-1 border';
 
 function updateStreakVisuals() {
   const card = $('quiz-card');
   const badge = $('streak-badge');
   card.classList.remove('streak-tier-1', 'streak-tier-2', 'streak-tier-3');
 
-  if (state.streak < 2) {
+  // A jelvény csak akkor látszik, ha van streak, és a kérdéskártya is látható
+  if (state.streak < 2 || card.classList.contains('hidden')) {
     badge.classList.add('hidden');
     return;
   }
@@ -325,6 +326,7 @@ function showUploadScreen(message = '') {
   show('load-state', true);
   show('btn-change-bank', state.bank.length > 0);
   show('btn-back-to-quiz', !!state.returnTo);
+  updateStreakVisuals();
   $('load-message').textContent = message;
 
   const sel = $('category-select');
@@ -344,6 +346,7 @@ function resumeRound() {
   $('category-select').value = state.activeCategory;
   show('load-state', false);
   show(view, true);
+  updateStreakVisuals();
   if (view === 'quiz-card') updateProgress();
   return true;
 }
@@ -568,6 +571,7 @@ function startRound(questions) {
   show('load-state', false);
   show('summary', false);
   show('quiz-card', true);
+  updateStreakVisuals();
   renderQuestion();
 }
 
@@ -810,6 +814,7 @@ function showSummary() {
   show('btn-retry-wrong', wrong.length > 0);
   show('quiz-card', false);
   show('summary', true);
+  updateStreakVisuals();
   $('progress-text').textContent = `${pad(total)} / ${pad(total)}`;
   $('progress-fill').style.width = '100%';
 }
