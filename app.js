@@ -188,7 +188,7 @@ function updateRankUI(leveledUp = false) {
 }
 
 function showRankUpBanner(rankName) {
-  const banner = el('div', 'xp-popup text-xs sm:text-sm font-mono uppercase tracking-[0.2em] text-cyan-300 bg-[#0f1117] border border-cyan-400/60 px-3 py-1 rounded', `RANK UP → ${rankName}`);
+  const banner = el('div', 'xp-popup text-xs sm:text-sm font-mono uppercase tracking-[0.2em] text-cyan-300 bg-[#141414] border border-cyan-400/60 px-3 py-1 rounded', `RANK UP → ${rankName}`);
   banner.style.left = `${window.innerWidth - 130}px`;
   banner.style.top = '78px';
   document.body.appendChild(banner);
@@ -484,7 +484,7 @@ function renderMcq(body, q) {
   const list = el('div', 'space-y-3');
   list.setAttribute('role', 'radiogroup');
   state.mcqOrder.forEach((origIdx, pos) => {
-    const row = el('label', 'mcq-row flex items-center gap-4 px-4 py-3.5 rounded-lg border border-[#1f2430] bg-[#08090c] hover:border-slate-600 cursor-pointer transition');
+    const row = el('label', 'mcq-row flex items-center gap-4 px-4 py-3.5 rounded-lg border border-[#262626] bg-[#0a0a0a] hover:border-slate-600 cursor-pointer transition');
     row.dataset.origIdx = String(origIdx);
 
     const input = el('input', 'sr-only');
@@ -505,7 +505,7 @@ function renderMcq(body, q) {
 function renderMatching(body, q) {
   const wrap = el('div', 'space-y-2.5');
   q.leftItems.forEach((left) => {
-    const row = el('div', 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-lg border border-[#1f2430] bg-[#08090c]');
+    const row = el('div', 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-lg border border-[#262626] bg-[#0a0a0a]');
 
     const label = el('span', 'font-mono text-xs sm:text-sm text-slate-200');
     label.appendChild(el('span', 'text-slate-500 mr-2', `${left.id}.`));
@@ -668,7 +668,7 @@ function showSummary() {
   const list = $('summary-wrong-list');
   list.textContent = '';
   byCat.forEach((n, cat) => {
-    const li = el('li', 'flex justify-between border-b border-[#1f2430] pb-1.5');
+    const li = el('li', 'flex justify-between border-b border-[#262626] pb-1.5');
     li.append(el('span', null, cat), el('span', 'text-red-400', String(n)));
     list.appendChild(li);
   });

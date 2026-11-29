@@ -39,7 +39,7 @@
 
   <canvas id="particle-canvas" class="fixed inset-0 pointer-events-none z-50" aria-hidden="true"></canvas>
 
-  <header class="sticky top-0 z-40 bg-[#08090c]/95 border-b border-[#1f2430]">
+  <header class="sticky top-0 z-40 bg-[#0a0a0a]/95 border-b border-[#262626]">
     <!-- Téma váltó: az oldal legjobb szélén, a legfelső sorban -->
     <button id="theme-toggle" type="button" class="ghost-btn theme-btn absolute top-3.5 right-3 z-10" aria-pressed="false" aria-label="Világos / sötét téma váltása" title="Világos / sötét téma">☀</button>
 
@@ -52,13 +52,13 @@
 
       <div class="flex flex-col items-center justify-center">
         <span id="progress-text" class="font-mono text-xs sm:text-sm tracking-[0.22em] text-slate-300 mb-2">00 / 00</span>
-        <div class="w-28 sm:w-40 h-[2px] bg-[#1f2430] overflow-hidden">
+        <div class="w-28 sm:w-40 h-[2px] bg-[#262626] overflow-hidden">
           <div id="progress-fill" class="h-full bg-slate-200 transition-all duration-300" style="width: 0%;"></div>
         </div>
       </div>
 
       <div class="flex justify-end items-center gap-2">
-        <div id="xp-pill" class="flex flex-col items-end px-3 py-1.5 bg-[#0f1117] border border-[#1f2430] rounded-md transition-transform duration-200 min-w-[140px] sm:min-w-[178px]">
+        <div id="xp-pill" class="flex flex-col items-end px-3 py-1.5 bg-[#141414] border border-[#262626] rounded-md transition-transform duration-200 min-w-[140px] sm:min-w-[178px]">
           <div class="w-full flex items-center justify-between gap-2">
             <span id="rank-badge" class="font-mono text-[9px] sm:text-[10px] font-bold tracking-[0.14em] uppercase text-slate-400 truncate">CLOUD NOVICE</span>
             <div class="inline-flex items-baseline gap-1 shrink-0">
@@ -66,7 +66,7 @@
               <span class="font-display font-bold text-[10px] tracking-widest text-slate-400">XP</span>
             </div>
           </div>
-          <div class="w-full h-[2px] bg-[#1f2430] mt-1.5 overflow-hidden">
+          <div class="w-full h-[2px] bg-[#262626] mt-1.5 overflow-hidden">
             <div id="rank-progress-fill" class="h-full bg-slate-400 transition-all duration-300" style="width: 0%;"></div>
           </div>
         </div>
@@ -120,10 +120,10 @@
 
         <div id="q-body"></div>
 
-        <div id="q-explanation" class="hidden mt-6 pt-4 border-t border-[#1f2430] font-sans text-sm text-slate-300 leading-relaxed" aria-live="polite"></div>
+        <div id="q-explanation" class="hidden mt-6 pt-4 border-t border-[#262626] font-sans text-sm text-slate-300 leading-relaxed" aria-live="polite"></div>
       </div>
 
-      <div class="mt-8 pt-6 border-t border-[#1f2430] flex items-center justify-between gap-4">
+      <div class="mt-8 pt-6 border-t border-[#262626] flex items-center justify-between gap-4">
         <span id="q-status-hint" class="font-mono text-xs tracking-widest uppercase text-slate-500" aria-live="polite"></span>
 
         <div class="flex items-center gap-3 ml-auto">
@@ -137,7 +137,7 @@
     <section id="summary" class="quiz-card hidden w-full rounded-xl p-6 sm:p-10">
       <h2 class="font-display font-extrabold text-2xl sm:text-3xl text-white mb-2">Eredmény</h2>
       <p id="summary-score" class="font-mono text-sm text-slate-300 mb-6"></p>
-      <div id="summary-bar" class="h-[3px] bg-[#1f2430] mb-8"><div id="summary-bar-fill" class="h-full bg-emerald-500" style="width:0%"></div></div>
+      <div id="summary-bar" class="h-[3px] bg-[#262626] mb-8"><div id="summary-bar-fill" class="h-full bg-emerald-500" style="width:0%"></div></div>
 
       <div id="summary-wrong-wrap" class="hidden mb-8">
         <h3 class="font-mono text-[11px] uppercase tracking-[0.2em] text-slate-500 mb-3">Hibás válaszok kategóriánként</h3>
