@@ -522,11 +522,28 @@ function renderMatching(body, q) {
       opt.value = r.id;
       select.appendChild(opt);
     });
+    select.addEventListener('change', refreshMatchOptions);
 
     row.append(label, select);
     wrap.appendChild(row);
   });
   body.appendChild(wrap);
+}
+
+// Minden jobb oldali válasz csak egyszer használható: a más sorban már kiválasztottakat elrejtjük
+function refreshMatchOptions() {
+  const selects = Array.from(document.querySelectorAll('.match-dd'));
+  selects.forEach((sel) => {
+    const takenElsewhere = new Set(
+      selects.filter((other) => other !== sel && other.value).map((other) => other.value)
+    );
+    Array.from(sel.options).forEach((opt) => {
+      if (!opt.value) return;
+      const taken = takenElsewhere.has(opt.value);
+      opt.disabled = taken;
+      opt.hidden = taken;
+    });
+  });
 }
 
 /* ---------- Kiértékelés ---------- */
@@ -562,10 +579,19 @@ function checkCurrentQuestion() {
 
     isCorrect = true;
     selects.forEach((sel) => {
-      const ok = sel.value === q.correctMatches[sel.dataset.leftId];
+      const expected = q.correctMatches[sel.dataset.leftId];
+      const ok = sel.value === expected;
       sel.style.borderColor = ok ? '#10b981' : '#ef4444';
       sel.disabled = true;
-      if (!ok) isCorrect = false;
+      if (!ok) {
+        isCorrect = false;
+        // Hibás párosításnál megmutatjuk a helyes választ
+        const right = q.rightItems.find((r) => r.id === expected);
+        const row = sel.parentElement;
+        row.classList.add('flex-wrap');
+        row.appendChild(el('div', 'basis-full font-mono text-xs text-emerald-400 pt-1',
+          `Helyes: ${expected}) ${right ? right.text : ''}`));
+      }
     });
   }
 
