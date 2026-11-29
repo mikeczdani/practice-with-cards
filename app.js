@@ -1,6 +1,6 @@
 'use strict';
 
-const BANK_URL = 'felho_zh_kerdesbank_120.json';
+const BANK_STORAGE_KEY = 'zh-practice-bank';
 const XP_PER_CORRECT = 25;
 const XP_STORAGE_KEY = 'zh-practice-xp';
 const ALL_CATEGORIES = '__all__';
@@ -286,45 +286,88 @@ function initBank(data) {
   if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
     throw new Error('Érvénytelen kérdésbank formátum.');
   }
+  data.questions.forEach((q, i) => {
+    const n = i + 1;
+    if (!q || typeof q.question !== 'string') throw new Error(`A(z) ${n}. kérdés szövege hiányzik.`);
+    if (q.type === 'mcq') {
+      if (!Array.isArray(q.options) || q.options.length < 2 || !Number.isInteger(q.correctAnswer) || !q.options[q.correctAnswer]) {
+        throw new Error(`A(z) ${n}. feleletválasztós kérdés hibás (options / correctAnswer).`);
+      }
+    } else if (q.type === 'matching') {
+      if (!Array.isArray(q.leftItems) || !Array.isArray(q.rightItems) || !q.correctMatches) {
+        throw new Error(`A(z) ${n}. párosítós kérdés hibás (leftItems / rightItems / correctMatches).`);
+      }
+    } else {
+      throw new Error(`A(z) ${n}. kérdés típusa ismeretlen: ${q.type}`);
+    }
+  });
   state.bank = data.questions;
   buildCategorySelect();
   startRound();
+  show('btn-change-bank', true);
 }
 
-async function loadBank() {
-  // Elsődleges forrás: a questions.js által beágyazott kérdésbank
-  if (window.QUESTION_BANK) {
-    try {
-      initBank(window.QUESTION_BANK);
-      return;
-    } catch (err) {
-      console.warn('A beágyazott kérdésbank hibás:', err);
-    }
-  }
+function showUploadScreen(message = '') {
+  show('quiz-card', false);
+  show('summary', false);
+  show('load-state', true);
+  show('btn-change-bank', state.bank.length > 0);
+  $('load-message').textContent = message;
+  $('progress-text').textContent = '00 / 00';
+  $('progress-fill').style.width = '0%';
+}
+
+function loadBank() {
+  let saved = null;
   try {
-    const res = await fetch(BANK_URL);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    initBank(await res.json());
+    saved = localStorage.getItem(BANK_STORAGE_KEY);
   } catch (err) {
-    console.warn('Automatikus betöltés sikertelen:', err);
-    $('load-message').textContent = 'A kérdésbank betöltése nem sikerült.';
-    show('load-fallback', true);
+    console.warn('A localStorage nem elérhető:', err);
+  }
+  if (!saved) return showUploadScreen();
+
+  try {
+    initBank(JSON.parse(saved));
+  } catch (err) {
+    console.warn('A mentett kérdésbank hibás, törlöm:', err);
+    localStorage.removeItem(BANK_STORAGE_KEY);
+    showUploadScreen('A mentett kérdésbank hibás volt, tölts fel újat.');
   }
 }
 
-$('file-input').addEventListener('change', (e) => {
-  const file = e.target.files[0];
+function handleBankFile(file) {
   if (!file) return;
   const reader = new FileReader();
+  reader.onerror = () => { $('load-message').textContent = 'A fájl nem olvasható.'; };
   reader.onload = () => {
     try {
-      initBank(JSON.parse(reader.result));
+      const data = JSON.parse(reader.result);
+      initBank(data);
+      try {
+        localStorage.setItem(BANK_STORAGE_KEY, JSON.stringify(data));
+      } catch (err) {
+        console.warn('A kérdésbank nem menthető:', err);
+      }
     } catch (err) {
       $('load-message').textContent = `Hibás fájl: ${err.message}`;
     }
   };
   reader.readAsText(file, 'utf-8');
+}
+
+$('file-input').addEventListener('change', (e) => {
+  handleBankFile(e.target.files[0]);
+  e.target.value = '';
 });
+
+const dropZone = $('drop-zone');
+['dragenter', 'dragover'].forEach((ev) =>
+  dropZone.addEventListener(ev, (e) => { e.preventDefault(); dropZone.classList.add('is-dragover'); }));
+['dragleave', 'drop'].forEach((ev) =>
+  dropZone.addEventListener(ev, (e) => { e.preventDefault(); dropZone.classList.remove('is-dragover'); }));
+dropZone.addEventListener('drop', (e) => handleBankFile(e.dataTransfer.files[0]));
+
+$('btn-change-bank').addEventListener('click', () => showUploadScreen());
 
 function buildCategorySelect() {
   const sel = $('category-select');

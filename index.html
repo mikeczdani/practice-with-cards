@@ -34,6 +34,7 @@
     <div class="max-w-4xl mx-auto px-4 sm:px-8 h-16 grid grid-cols-3 items-center gap-2">
       <div class="flex items-center gap-2 sm:gap-3">
         <button id="btn-restart" type="button" class="ghost-btn" title="Újraindítás">↻ ÚJRA</button>
+        <button id="btn-change-bank" type="button" class="ghost-btn hidden" title="Másik kérdésbank feltöltése">⇪ BANK</button>
         <span id="streak-badge" class="hidden font-mono text-[11px] font-bold tracking-widest px-2 py-1 rounded border"></span>
       </div>
 
@@ -75,14 +76,19 @@
 
     <!-- Betöltési / hibaállapot -->
     <section id="load-state" class="quiz-card w-full rounded-xl p-6 sm:p-10 text-center">
-      <p id="load-message" class="font-mono text-sm text-slate-300">Kérdések betöltése…</p>
-      <div id="load-fallback" class="hidden mt-6">
-        <p class="font-sans text-sm text-slate-400 mb-4">
-          A kérdésbank nem tölthető be automatikusan (fájlból megnyitva a böngésző tiltja).
-          Válaszd ki kézzel a <span class="font-mono">felho_zh_kerdesbank_120.json</span> fájlt, vagy indíts helyi szervert.
-        </p>
-        <input id="file-input" type="file" accept=".json,application/json" class="font-mono text-xs text-slate-300" />
-      </div>
+      <h2 class="font-display font-extrabold text-2xl sm:text-3xl text-white mb-2">Kérdésbank feltöltése</h2>
+      <p class="font-sans text-sm text-slate-400 mb-6">
+        Húzd ide a kérdésbank <span class="font-mono">.json</span> fájlját, vagy válaszd ki.
+        A böngésző megjegyzi, így legközelebb nem kell újra feltölteni.
+      </p>
+
+      <label id="drop-zone" for="file-input" class="drop-zone block cursor-pointer rounded-lg px-6 py-10">
+        <span class="block font-mono text-xs tracking-[0.2em] uppercase text-slate-300">Fájl kiválasztása</span>
+        <span class="block font-mono text-[11px] text-slate-500 mt-2">vagy húzd ide</span>
+        <input id="file-input" type="file" accept=".json,application/json" class="sr-only" />
+      </label>
+
+      <p id="load-message" class="font-mono text-xs text-slate-400 mt-4 min-h-[1.25rem]" role="status" aria-live="polite"></p>
     </section>
 
     <!-- Kérdéskártya -->
@@ -135,7 +141,6 @@
     1–4: VÁLASZTÁS · ENTER: ELLENŐRZÉS / TOVÁBB
   </footer>
 
-  <script src="questions.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

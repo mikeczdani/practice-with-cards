@@ -198,3 +198,15 @@ body {
 
 .mcq-row .mcq-box { transition: background-color 0.15s ease, border-color 0.15s ease; }
 .mcq-row input:checked + .mcq-box { background: #fff; border-color: #fff; }
+
+.drop-zone {
+  border: 1px dashed #3b4252;
+  background: #08090c;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+.drop-zone:hover,
+.drop-zone.is-dragover,
+.drop-zone:focus-within {
+  border-color: #94a3b8;
+  background: #0b0d12;
+}
