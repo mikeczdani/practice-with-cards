@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="hu" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZH Gyakorló – Felhő, OpenStack, AWS, Azure</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Syne"', 'sans-serif'],
+            sans: ['"Chakra Petch"', 'sans-serif'],
+            mono: ['"Space Mono"', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="min-h-screen flex flex-col selection:bg-slate-700 selection:text-white">
+
+  <canvas id="particle-canvas" class="fixed inset-0 pointer-events-none z-50" aria-hidden="true"></canvas>
+
+  <header class="sticky top-0 z-40 bg-[#08090c]/95 border-b border-[#1f2430]">
+    <div class="max-w-4xl mx-auto px-4 sm:px-8 h-16 grid grid-cols-3 items-center gap-2">
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button id="btn-restart" type="button" class="ghost-btn" title="Újraindítás">↻ ÚJRA</button>
+        <button id="btn-quick-hit" type="button" class="ghost-btn" title="Azonnali helyes válasz szimulálása a streak és rang teszteléséhez">+1 TESZT</button>
+        <span id="streak-badge" class="hidden font-mono text-[11px] font-bold tracking-widest px-2 py-1 rounded border"></span>
+      </div>
+
+      <div class="flex flex-col items-center justify-center">
+        <span id="progress-text" class="font-mono text-xs sm:text-sm tracking-[0.22em] text-slate-300 mb-2">00 / 00</span>
+        <div class="w-28 sm:w-40 h-[2px] bg-[#1f2430] overflow-hidden">
+          <div id="progress-fill" class="h-full bg-slate-200 transition-all duration-300" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="flex justify-end">
+        <div id="xp-pill" class="flex flex-col items-end px-3 py-1.5 bg-[#0f1117] border border-[#1f2430] rounded-md transition-transform duration-200 min-w-[140px] sm:min-w-[178px]">
+          <div class="w-full flex items-center justify-between gap-2">
+            <span id="rank-badge" class="font-mono text-[9px] sm:text-[10px] font-bold tracking-[0.14em] uppercase text-slate-400 truncate">CLOUD NOVICE</span>
+            <div class="inline-flex items-baseline gap-1 shrink-0">
+              <span id="xp-value" class="font-display font-extrabold text-sm sm:text-base tracking-tight text-white">0</span>
+              <span class="font-display font-bold text-[10px] tracking-widest text-slate-400">XP</span>
+            </div>
+          </div>
+          <div class="w-full h-[2px] bg-[#1f2430] mt-1.5 overflow-hidden">
+            <div id="rank-progress-fill" class="h-full bg-slate-400 transition-all duration-300" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Szűrők -->
+    <div class="max-w-3xl mx-auto px-5 sm:px-8 pb-3 flex flex-wrap items-center gap-3">
+      <label class="sr-only" for="category-select">Kategória</label>
+      <select id="category-select" class="minimal-select flex-1 min-w-[160px] px-3 py-1.5 pr-7 rounded font-mono text-xs text-slate-200"></select>
+      <label class="inline-flex items-center gap-2 font-mono text-xs text-slate-400 cursor-pointer select-none">
+        <input id="shuffle-toggle" type="checkbox" class="accent-slate-200" checked />
+        KEVERÉS
+      </label>
+    </div>
+  </header>
+
+  <main id="stage" class="flex-1 max-w-3xl w-full mx-auto px-5 sm:px-8 py-8 sm:py-12 flex items-center justify-center">
+
+    <!-- Betöltési / hibaállapot -->
+    <section id="load-state" class="quiz-card w-full rounded-xl p-6 sm:p-10 text-center">
+      <p id="load-message" class="font-mono text-sm text-slate-300">Kérdések betöltése…</p>
+      <div id="load-fallback" class="hidden mt-6">
+        <p class="font-sans text-sm text-slate-400 mb-4">
+          A kérdésbank nem tölthető be automatikusan (fájlból megnyitva a böngésző tiltja).
+          Válaszd ki kézzel a <span class="font-mono">felho_zh_kerdesbank_120.json</span> fájlt, vagy indíts helyi szervert.
+        </p>
+        <input id="file-input" type="file" accept=".json,application/json" class="font-mono text-xs text-slate-300" />
+      </div>
+    </section>
+
+    <!-- Kérdéskártya -->
+    <article id="quiz-card" class="quiz-card hidden w-full rounded-xl p-6 sm:p-10 pl-8 sm:pl-12 flex flex-col justify-between min-h-[440px]">
+      <div id="status-strip" class="status-strip"></div>
+
+      <div>
+        <div class="flex items-center justify-between gap-4 mb-6">
+          <span id="q-index-label" class="font-mono text-[11px] uppercase tracking-[0.2em] text-slate-500">01</span>
+          <span id="q-category-label" class="font-mono text-[11px] uppercase tracking-[0.2em] text-slate-500 text-center"></span>
+          <span id="q-type-label" class="font-mono text-[11px] uppercase tracking-[0.2em] text-slate-600">MCQ</span>
+        </div>
+
+        <h2 id="q-title" class="font-display font-bold text-xl sm:text-2xl text-white leading-snug mb-8"></h2>
+
+        <div id="q-body"></div>
+
+        <div id="q-explanation" class="hidden mt-6 pt-4 border-t border-[#1f2430] font-sans text-sm text-slate-300 leading-relaxed" aria-live="polite"></div>
+      </div>
+
+      <div class="mt-8 pt-6 border-t border-[#1f2430] flex items-center justify-between gap-4">
+        <span id="q-status-hint" class="font-mono text-xs tracking-widest uppercase text-slate-500" aria-live="polite"></span>
+
+        <div class="flex items-center gap-3 ml-auto">
+          <button id="btn-check" type="button" class="primary-btn">ELLENŐRZÉS</button>
+          <button id="btn-next" type="button" class="primary-btn hidden">KÖVETKEZŐ KÉRDÉS →</button>
+        </div>
+      </div>
+    </article>
+
+    <!-- Összegzés -->
+    <section id="summary" class="quiz-card hidden w-full rounded-xl p-6 sm:p-10">
+      <h2 class="font-display font-extrabold text-2xl sm:text-3xl text-white mb-2">Eredmény</h2>
+      <p id="summary-score" class="font-mono text-sm text-slate-300 mb-6"></p>
+      <div id="summary-bar" class="h-[3px] bg-[#1f2430] mb-8"><div id="summary-bar-fill" class="h-full bg-emerald-500" style="width:0%"></div></div>
+
+      <div id="summary-wrong-wrap" class="hidden mb-8">
+        <h3 class="font-mono text-[11px] uppercase tracking-[0.2em] text-slate-500 mb-3">Hibás válaszok kategóriánként</h3>
+        <ul id="summary-wrong-list" class="space-y-1.5 font-mono text-xs text-slate-300"></ul>
+      </div>
+
+      <div class="flex flex-wrap gap-3">
+        <button id="btn-retry-wrong" type="button" class="primary-btn hidden">HIBÁSAK ÚJRA</button>
+        <button id="btn-summary-restart" type="button" class="primary-btn">ÚJRA AZ ELEJÉRŐL</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center font-mono text-[10px] tracking-widest text-slate-600 pb-4">
+    1–4: VÁLASZTÁS · ENTER: ELLENŐRZÉS / TOVÁBB
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

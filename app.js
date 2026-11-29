@@ -1,0 +1,476 @@
+'use strict';
+
+const BANK_URL = 'felho_zh_kerdesbank_120.json';
+const XP_PER_CORRECT = 25;
+const XP_STORAGE_KEY = 'zh-practice-xp';
+const ALL_CATEGORIES = '__all__';
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  bank: [],            // összes kérdés
+  deck: [],            // az aktuális kör kérdései
+  idx: 0,
+  evaluated: false,
+  results: [],         // { question, correct } az aktuális körben
+  mcqOrder: [],        // az aktuális MCQ opciók eredeti indexei megjelenítési sorrendben
+  xp: Number(localStorage.getItem(XP_STORAGE_KEY)) || 0,
+};
+
+/* ---------- Segédfüggvények ---------- */
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+function show(id, visible) {
+  $(id).classList.toggle('hidden', !visible);
+}
+
+/* ---------- Részecskék ---------- */
+
+const canvas = $('particle-canvas');
+const ctx = canvas.getContext('2d');
+let particles = [];
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+class GeometricParticle {
+  // palette: 'success' | 'error' | 'milestone'
+  constructor(x, y, palette) {
+    const big = palette === 'milestone';
+    this.x = x;
+    this.y = y;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = big ? 4.5 + Math.random() * 11 : 3.2 + Math.random() * 7.8;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed - (big ? 2.0 : 1.2);
+    this.alpha = 1;
+    this.decay = big ? 0.012 + Math.random() * 0.014 : 0.018 + Math.random() * 0.018;
+    this.gravity = 0.14;
+    this.drag = 0.95;
+    this.rotation = Math.random() * Math.PI * 2;
+    this.vRot = (Math.random() - 0.5) * 0.25;
+    this.shape = Math.floor(Math.random() * 3);
+    this.size = big ? 3 + Math.random() * 5.5 : 2.5 + Math.random() * 4;
+    if (big) {
+      const colors = ['#facc15', '#22d3ee', '#10b981', '#c084fc'];
+      this.color = colors[Math.floor(Math.random() * colors.length)];
+    } else {
+      this.color = palette === 'success' ? '#10b981' : '#ef4444';
+    }
+  }
+
+  update() {
+    this.vx *= this.drag;
+    this.vy *= this.drag;
+    this.vy += this.gravity;
+    this.x += this.vx;
+    this.y += this.vy;
+    this.rotation += this.vRot;
+    this.alpha -= this.decay;
+  }
+
+  draw(c) {
+    c.save();
+    c.globalAlpha = Math.max(0, this.alpha);
+    c.fillStyle = this.color;
+    c.strokeStyle = this.color;
+    c.lineWidth = 1.5;
+    c.translate(this.x, this.y);
+    c.rotate(this.rotation);
+    if (this.shape === 0) {
+      c.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
+    } else if (this.shape === 1) {
+      c.beginPath();
+      c.moveTo(-this.size * 1.4, 0);
+      c.lineTo(this.size * 1.4, 0);
+      c.stroke();
+    } else {
+      c.beginPath();
+      c.arc(0, 0, this.size * 0.45, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+  }
+}
+
+function renderLoop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update();
+    particles[i].draw(ctx);
+    if (particles[i].alpha <= 0) particles.splice(i, 1);
+  }
+  requestAnimationFrame(renderLoop);
+}
+renderLoop();
+
+/* ---------- XP ---------- */
+
+function renderXp(value) {
+  $('xp-value').textContent = Math.round(value);
+}
+
+function addXp(amount) {
+  const start = state.xp;
+  const end = start + amount;
+  state.xp = end;
+  localStorage.setItem(XP_STORAGE_KEY, String(end));
+
+  const pill = $('xp-pill');
+  pill.classList.add('scale-105', 'border-emerald-500');
+  setTimeout(() => pill.classList.remove('scale-105', 'border-emerald-500'), 280);
+
+  const duration = 380;
+  const t0 = performance.now();
+  function tick(now) {
+    const p = Math.min((now - t0) / duration, 1);
+    renderXp(start + (end - start) * p);
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function showFloatingXp(x, y) {
+  const badge = el('div', 'xp-popup text-xl sm:text-2xl', `+${XP_PER_CORRECT} XP`);
+  badge.style.left = `${x}px`;
+  badge.style.top = `${y}px`;
+  document.body.appendChild(badge);
+  setTimeout(() => badge.remove(), 1100);
+}
+
+/* ---------- Betöltés ---------- */
+
+function initBank(data) {
+  if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
+    throw new Error('Érvénytelen kérdésbank formátum.');
+  }
+  state.bank = data.questions;
+  buildCategorySelect();
+  startRound();
+}
+
+async function loadBank() {
+  try {
+    const res = await fetch(BANK_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    initBank(await res.json());
+  } catch (err) {
+    console.warn('Automatikus betöltés sikertelen:', err);
+    $('load-message').textContent = 'A kérdésbank betöltése nem sikerült.';
+    show('load-fallback', true);
+  }
+}
+
+$('file-input').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      initBank(JSON.parse(reader.result));
+    } catch (err) {
+      $('load-message').textContent = `Hibás fájl: ${err.message}`;
+    }
+  };
+  reader.readAsText(file, 'utf-8');
+});
+
+function buildCategorySelect() {
+  const sel = $('category-select');
+  sel.textContent = '';
+  const counts = new Map();
+  state.bank.forEach((q) => counts.set(q.category, (counts.get(q.category) || 0) + 1));
+
+  const all = el('option', null, `Minden kategória (${state.bank.length})`);
+  all.value = ALL_CATEGORIES;
+  sel.appendChild(all);
+  counts.forEach((n, cat) => {
+    const opt = el('option', null, `${cat} (${n})`);
+    opt.value = cat;
+    sel.appendChild(opt);
+  });
+}
+
+/* ---------- Kör kezelése ---------- */
+
+function startRound(questions) {
+  let pool = questions;
+  if (!pool) {
+    const cat = $('category-select').value;
+    pool = cat === ALL_CATEGORIES ? state.bank : state.bank.filter((q) => q.category === cat);
+  }
+  state.deck = $('shuffle-toggle').checked ? shuffle(pool) : pool.slice();
+  state.idx = 0;
+  state.results = [];
+
+  show('load-state', false);
+  show('summary', false);
+  show('quiz-card', true);
+  renderQuestion();
+}
+
+function updateProgress() {
+  const total = state.deck.length;
+  const current = Math.min(state.idx + 1, total);
+  $('progress-text').textContent = `${pad(current)} / ${pad(total)}`;
+  const pct = total ? Math.max(1, Math.round((current / total) * 100)) : 0;
+  $('progress-fill').style.width = `${pct}%`;
+}
+
+/* ---------- Kérdés megjelenítése ---------- */
+
+function renderQuestion() {
+  state.evaluated = false;
+  const q = state.deck[state.idx];
+
+  updateProgress();
+  $('status-strip').classList.remove('is-correct', 'is-wrong');
+  $('q-index-label').textContent = pad(state.idx + 1);
+  $('q-category-label').textContent = q.category || '';
+  $('q-type-label').textContent = q.type === 'mcq' ? 'MCQ' : 'MATCH';
+  $('q-title').textContent = q.question;
+
+  const expEl = $('q-explanation');
+  expEl.classList.add('hidden');
+  expEl.textContent = '';
+
+  const hint = $('q-status-hint');
+  hint.textContent = '';
+  hint.className = 'font-mono text-xs tracking-widest uppercase text-slate-500';
+  show('btn-check', true);
+  show('btn-next', false);
+  $('btn-next').textContent = state.idx === state.deck.length - 1 ? 'EREDMÉNY →' : 'KÖVETKEZŐ KÉRDÉS →';
+
+  const body = $('q-body');
+  body.textContent = '';
+  if (q.type === 'mcq') renderMcq(body, q);
+  else renderMatching(body, q);
+}
+
+function renderMcq(body, q) {
+  state.mcqOrder = $('shuffle-toggle').checked
+    ? shuffle(q.options.map((_, i) => i))
+    : q.options.map((_, i) => i);
+
+  const list = el('div', 'space-y-3');
+  list.setAttribute('role', 'radiogroup');
+  state.mcqOrder.forEach((origIdx, pos) => {
+    const row = el('label', 'mcq-row flex items-center gap-4 px-4 py-3.5 rounded-lg border border-[#1f2430] bg-[#08090c] hover:border-slate-600 cursor-pointer transition');
+    row.dataset.origIdx = String(origIdx);
+
+    const input = el('input', 'sr-only');
+    input.type = 'radio';
+    input.name = 'current_mcq';
+    input.value = String(origIdx);
+
+    const box = el('span', 'mcq-box w-3.5 h-3.5 shrink-0 border border-slate-600');
+    const key = el('span', 'font-mono text-xs text-slate-500 shrink-0', `${pos + 1}.`);
+    const text = el('span', 'font-mono text-xs sm:text-sm text-slate-200', q.options[origIdx]);
+
+    row.append(input, box, key, text);
+    list.appendChild(row);
+  });
+  body.appendChild(list);
+}
+
+function renderMatching(body, q) {
+  const wrap = el('div', 'space-y-2.5');
+  q.leftItems.forEach((left) => {
+    const row = el('div', 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-lg border border-[#1f2430] bg-[#08090c]');
+
+    const label = el('span', 'font-mono text-xs sm:text-sm text-slate-200');
+    label.appendChild(el('span', 'text-slate-500 mr-2', `${left.id}.`));
+    label.appendChild(document.createTextNode(left.text));
+
+    const select = el('select', 'match-dd minimal-select w-full sm:w-72 px-3 py-1.5 pr-7 rounded font-mono text-xs text-slate-200');
+    select.dataset.leftId = left.id;
+    select.setAttribute('aria-label', `${left.id}. ${left.text} párja`);
+    const placeholder = el('option', null, 'Válassz...');
+    placeholder.value = '';
+    select.appendChild(placeholder);
+    q.rightItems.forEach((r) => {
+      const opt = el('option', null, `${r.id}) ${r.text}`);
+      opt.value = r.id;
+      select.appendChild(opt);
+    });
+
+    row.append(label, select);
+    wrap.appendChild(row);
+  });
+  body.appendChild(wrap);
+}
+
+/* ---------- Kiértékelés ---------- */
+
+function setHint(text) {
+  const hint = $('q-status-hint');
+  hint.textContent = text;
+  hint.className = 'font-mono text-xs tracking-widest uppercase text-slate-400';
+}
+
+function checkCurrentQuestion() {
+  if (state.evaluated) return;
+  const q = state.deck[state.idx];
+  let isCorrect = false;
+
+  if (q.type === 'mcq') {
+    const selected = document.querySelector('input[name="current_mcq"]:checked');
+    if (!selected) return setHint('VÁLASSZ EGY OPCIÓT');
+
+    const chosen = Number(selected.value);
+    isCorrect = chosen === q.correctAnswer;
+
+    document.querySelectorAll('.mcq-row').forEach((row) => {
+      const idx = Number(row.dataset.origIdx);
+      row.classList.remove('hover:border-slate-600', 'cursor-pointer');
+      row.querySelector('input').disabled = true;
+      if (idx === q.correctAnswer) row.style.borderColor = '#10b981';
+      else if (idx === chosen) row.style.borderColor = '#ef4444';
+    });
+  } else {
+    const selects = Array.from(document.querySelectorAll('.match-dd'));
+    if (selects.some((s) => !s.value)) return setHint('PÁROSÍTS MINDEN ELEMET');
+
+    isCorrect = true;
+    selects.forEach((sel) => {
+      const ok = sel.value === q.correctMatches[sel.dataset.leftId];
+      sel.style.borderColor = ok ? '#10b981' : '#ef4444';
+      sel.disabled = true;
+      if (!ok) isCorrect = false;
+    });
+  }
+
+  state.evaluated = true;
+  state.results.push({ question: q, correct: isCorrect });
+
+  const expEl = $('q-explanation');
+  expEl.textContent = q.explanation || '';
+  expEl.classList.toggle('hidden', !q.explanation);
+
+  const hint = $('q-status-hint');
+  hint.textContent = isCorrect ? 'HELYES' : 'HIBÁS';
+  hint.className = `font-mono text-xs tracking-widest uppercase font-bold ${isCorrect ? 'text-emerald-400' : 'text-red-400'}`;
+
+  show('btn-check', false);
+  show('btn-next', true);
+  $('btn-next').focus();
+
+  triggerCardFeedback(isCorrect);
+}
+
+function nextQuestion() {
+  if (state.idx >= state.deck.length - 1) return showSummary();
+  state.idx += 1;
+  renderQuestion();
+}
+
+function triggerCardFeedback(isCorrect) {
+  const card = $('quiz-card');
+  const strip = $('status-strip');
+  const stage = $('stage');
+
+  strip.classList.remove('is-correct', 'is-wrong');
+  [card, stage].forEach((n) => n.classList.remove('shake-ok', 'shake-err'));
+  void card.offsetWidth;
+
+  strip.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+  [card, stage].forEach((n) => n.classList.add(isCorrect ? 'shake-ok' : 'shake-err'));
+
+  const rect = card.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const total = isCorrect ? 54 : 44;
+  for (let i = 0; i < total; i++) {
+    const ox = (Math.random() - 0.5) * rect.width * 0.55;
+    const oy = (Math.random() - 0.5) * rect.height * 0.55;
+    particles.push(new GeometricParticle(cx + ox, cy + oy, isCorrect));
+  }
+
+  if (isCorrect) {
+    showFloatingXp(cx, cy);
+    addXp(XP_PER_CORRECT);
+  }
+}
+
+/* ---------- Összegzés ---------- */
+
+function showSummary() {
+  const total = state.results.length;
+  const correct = state.results.filter((r) => r.correct).length;
+  const pct = total ? Math.round((correct / total) * 100) : 0;
+
+  $('summary-score').textContent = `${correct} / ${total} helyes válasz (${pct}%)`;
+  $('summary-bar-fill').style.width = `${pct}%`;
+
+  const wrong = state.results.filter((r) => !r.correct);
+  const byCat = new Map();
+  wrong.forEach((r) => byCat.set(r.question.category, (byCat.get(r.question.category) || 0) + 1));
+
+  const list = $('summary-wrong-list');
+  list.textContent = '';
+  byCat.forEach((n, cat) => {
+    const li = el('li', 'flex justify-between border-b border-[#1f2430] pb-1.5');
+    li.append(el('span', null, cat), el('span', 'text-red-400', String(n)));
+    list.appendChild(li);
+  });
+
+  show('summary-wrong-wrap', wrong.length > 0);
+  show('btn-retry-wrong', wrong.length > 0);
+  show('quiz-card', false);
+  show('summary', true);
+  $('progress-text').textContent = `${pad(total)} / ${pad(total)}`;
+  $('progress-fill').style.width = '100%';
+}
+
+/* ---------- Események ---------- */
+
+$('btn-check').addEventListener('click', checkCurrentQuestion);
+$('btn-next').addEventListener('click', nextQuestion);
+$('btn-restart').addEventListener('click', () => state.bank.length && startRound());
+$('btn-summary-restart').addEventListener('click', () => startRound());
+$('btn-retry-wrong').addEventListener('click', () => {
+  const wrongQuestions = state.results.filter((r) => !r.correct).map((r) => r.question);
+  startRound(wrongQuestions);
+});
+$('category-select').addEventListener('change', () => startRound());
+$('shuffle-toggle').addEventListener('change', () => state.bank.length && startRound());
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('select, input[type="file"]')) return;
+  if ($('quiz-card').classList.contains('hidden')) return;
+
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (state.evaluated) nextQuestion();
+    else checkCurrentQuestion();
+  } else if (!state.evaluated && /^[1-9]$/.test(e.key)) {
+    const input = document.querySelectorAll('input[name="current_mcq"]')[Number(e.key) - 1];
+    if (input) input.checked = true;
+  }
+});
+
+renderXp(state.xp);
+loadBank();
