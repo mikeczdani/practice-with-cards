@@ -283,3 +283,9 @@ html.light .rank-flash { animation-name: rank-up-flash-light; }
   line-height: 1;
   flex-shrink: 0;
 }
+
+/* ===== Éles sarkok =====
+   Sehol nincs lekerekítés (kártyák, gombok, mezők, jelvények). Kivétel: a streak lökéshullám effekt köre. */
+*:not(.streak-shockwave) {
+  border-radius: 0 !important;
+}
