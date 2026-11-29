@@ -207,7 +207,7 @@ const STREAK_BADGE_BASE = 'self-start mb-3 font-mono text-[11px] font-bold track
 function updateStreakVisuals() {
   const card = $('quiz-card');
   const badge = $('streak-badge');
-  card.classList.remove('streak-tier-1', 'streak-tier-2', 'streak-tier-3');
+  card.classList.remove('streak-tier-1', 'streak-tier-2', 'streak-tier-3', 'streak-tier-4');
 
   // A jelvény csak akkor látszik, ha van streak, és a kérdéskártya is látható
   if (state.streak < 2 || card.classList.contains('hidden')) {
@@ -216,7 +216,10 @@ function updateStreakVisuals() {
   }
 
   badge.textContent = `${state.streak}x STREAK`;
-  if (state.streak >= 10) {
+  if (state.streak >= 20) {
+    card.classList.add('streak-tier-4');
+    badge.className = `${STREAK_BADGE_BASE} border-red-500/60 bg-red-500/15 text-red-400`;
+  } else if (state.streak >= 10) {
     card.classList.add('streak-tier-3');
     badge.className = `${STREAK_BADGE_BASE} border-amber-400/60 bg-amber-400/15 text-amber-300`;
   } else if (state.streak >= 5) {
@@ -234,17 +237,18 @@ function isMilestoneStreak(val) {
 
 function triggerMilestoneAnimation(val) {
   const label = MILESTONE_LABELS[val] || `${val}x STREAK!`;
-  const mythic = val >= 10;
+  const red = val >= 20;
+  const mythic = val >= 10 && val < 20;
   const cyan = val >= 5 && val < 10;
 
   const wave = el('div', 'streak-shockwave');
-  wave.style.borderColor = mythic ? '#facc15' : cyan ? '#22d3ee' : '#10b981';
+  wave.style.borderColor = red ? '#ef4444' : mythic ? '#facc15' : cyan ? '#22d3ee' : '#10b981';
   document.body.appendChild(wave);
   setTimeout(() => wave.remove(), 1000);
 
   const banner = el('div', 'milestone-banner');
   banner.appendChild(el('div', 'font-mono text-[11px] uppercase tracking-[0.35em] text-slate-300 mb-1', 'MILESTONE REACHED'));
-  const textColor = mythic ? 'text-amber-300' : cyan ? 'text-cyan-300' : 'text-emerald-400';
+  const textColor = red ? 'text-red-400' : mythic ? 'text-amber-300' : cyan ? 'text-cyan-300' : 'text-emerald-400';
   banner.appendChild(el('div', `font-display font-extrabold text-3xl sm:text-5xl ${textColor}`, label));
   document.body.appendChild(banner);
   setTimeout(() => banner.remove(), 1500);
@@ -590,7 +594,7 @@ function renderQuestion() {
   const q = state.deck[state.idx];
 
   updateProgress();
-  $('status-strip').classList.remove('is-correct', 'is-wrong', 'strip-tier-2', 'strip-tier-3');
+  $('status-strip').classList.remove('is-correct', 'is-wrong', 'strip-tier-2', 'strip-tier-3', 'strip-tier-4');
   $('q-index-label').textContent = pad(state.idx + 1);
   $('q-category-label').textContent = q.category || '';
   $('q-type-label').textContent = q.type === 'mcq' ? 'MCQ' : 'MATCH';
@@ -772,8 +776,9 @@ function triggerCardFeedback(isCorrect) {
   updateStreakVisuals();
 
   // A bal oldali csík a streak szintjének színét veszi fel (csak helyes válasznál, a hibás marad piros)
-  strip.classList.remove('strip-tier-2', 'strip-tier-3');
-  if (isCorrect && state.streak >= 10) strip.classList.add('strip-tier-3');
+  strip.classList.remove('strip-tier-2', 'strip-tier-3', 'strip-tier-4');
+  if (isCorrect && state.streak >= 20) strip.classList.add('strip-tier-4');
+  else if (isCorrect && state.streak >= 10) strip.classList.add('strip-tier-3');
   else if (isCorrect && state.streak >= 5) strip.classList.add('strip-tier-2');
 
   const rect = card.getBoundingClientRect();

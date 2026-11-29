@@ -50,10 +50,23 @@ body {
 .quiz-card.streak-tier-2 { animation: pulse-glow-cyan 2s ease-in-out infinite; }
 .quiz-card.streak-tier-3 { animation: pulse-glow-mythic 1.7s ease-in-out infinite; }
 
+@keyframes pulse-glow-red {
+  0%, 100% {
+    border-color: rgba(239, 68, 68, 0.75);
+    box-shadow: 0 0 34px 2px rgba(239, 68, 68, 0.36), inset 0 0 20px rgba(239, 68, 68, 0.08);
+  }
+  50% {
+    border-color: rgba(248, 113, 113, 1);
+    box-shadow: 0 0 56px 8px rgba(239, 68, 68, 0.56), inset 0 0 30px rgba(239, 68, 68, 0.16);
+  }
+}
+.quiz-card.streak-tier-4 { animation: pulse-glow-red 1.4s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .quiz-card.streak-tier-1,
   .quiz-card.streak-tier-2,
-  .quiz-card.streak-tier-3 { animation: none; }
+  .quiz-card.streak-tier-3,
+  .quiz-card.streak-tier-4 { animation: none; }
 }
 
 /* Streak mérföldkő lökéshullám és felirat */
@@ -313,3 +326,4 @@ html:not(.light) .selection\:bg-slate-700::selection { background-color: #404040
 /* Streak szint szerinti csíkszín helyes válasznál (a piros hibás marad). Mindkét témában érvényes. */
 html body .status-strip.is-correct.strip-tier-2 { background-color: #22d3ee; }
 html body .status-strip.is-correct.strip-tier-3 { background-color: #facc15; }
+html body .status-strip.is-correct.strip-tier-4 { background-color: #ef4444; }
