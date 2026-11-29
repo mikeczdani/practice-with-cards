@@ -485,7 +485,7 @@ function buildBankPrompt() {
     '4. Minden matching-ben a leftItems és rightItems elemszáma egyezik, a correctMatches minden bal id-hoz pontosan egy, egyedi jobb id-t rendel.',
     '5. Minden kérdésnek van category és explanation mezője.',
     '',
-    'Add vissza most a kész JSON-t, semmi mást.',
+    'Add vissza most a kész JSON-t (konkrét file-t), semmi mást.',
   ].join('\n');
 }
 
