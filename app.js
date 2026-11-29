@@ -715,6 +715,33 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/* ---------- Téma ---------- */
+
+const THEME_STORAGE_KEY = 'zh-practice-theme';
+
+function applyTheme(theme) {
+  const light = theme === 'light';
+  const root = document.documentElement;
+  root.classList.toggle('light', light);
+  root.classList.toggle('dark', !light);
+
+  const btn = $('theme-toggle');
+  btn.textContent = light ? '☾ SÖTÉT' : '☀ VILÁGOS';
+  btn.setAttribute('aria-pressed', String(light));
+}
+
+$('theme-toggle').addEventListener('click', () => {
+  const next = document.documentElement.classList.contains('light') ? 'dark' : 'light';
+  applyTheme(next);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, next);
+  } catch (err) {
+    console.warn('A téma nem menthető:', err);
+  }
+});
+
+applyTheme(document.documentElement.classList.contains('light') ? 'light' : 'dark');
+
 renderXp(state.xp);
 state.rankIdx = rankIndexForXp(state.xp);
 updateRankUI(false);

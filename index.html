@@ -25,6 +25,15 @@
     };
   </script>
   <link rel="stylesheet" href="styles.css" />
+  <script>
+    // Mentett téma alkalmazása megjelenítés előtt, hogy ne villanjon fel a sötét téma
+    try {
+      if (localStorage.getItem('zh-practice-theme') === 'light') {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+      }
+    } catch (e) { /* localStorage nem elérhető */ }
+  </script>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-slate-700 selection:text-white">
 
@@ -69,6 +78,7 @@
         <input id="shuffle-toggle" type="checkbox" class="accent-slate-200" checked />
         KEVERÉS
       </label>
+      <button id="theme-toggle" type="button" class="ghost-btn" aria-pressed="false" title="Világos / sötét téma">☀ VILÁGOS</button>
     </div>
   </header>
 
