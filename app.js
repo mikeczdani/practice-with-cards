@@ -216,7 +216,7 @@ function updateStreakVisuals() {
   }
 
   badge.textContent = `${state.streak}x STREAK`;
-  if (state.streak >= 20) {
+  if (state.streak >= 15) {
     card.classList.add('streak-tier-4');
     badge.className = `${STREAK_BADGE_BASE} border-red-500/60 bg-red-500/15 text-red-400`;
   } else if (state.streak >= 10) {
