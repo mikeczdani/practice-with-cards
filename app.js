@@ -625,28 +625,6 @@ function triggerCardFeedback(isCorrect) {
   }
 }
 
-/* Teszt: azonnali helyes válasz (streak és rang kipróbálásához) */
-function simulateQuickHit() {
-  if ($('quiz-card').classList.contains('hidden')) return;
-  const q = state.deck[state.idx];
-  if (!state.evaluated) {
-    if (q.type === 'mcq') {
-      const radio = document.querySelector(`input[name="current_mcq"][value="${q.correctAnswer}"]`);
-      if (radio) radio.checked = true;
-    } else {
-      document.querySelectorAll('.match-dd').forEach((sel) => {
-        sel.value = q.correctMatches[sel.dataset.leftId];
-      });
-    }
-    checkCurrentQuestion();
-  } else if (state.idx < state.deck.length - 1) {
-    nextQuestion();
-    setTimeout(simulateQuickHit, 60);
-  } else {
-    nextQuestion();
-  }
-}
-
 /* ---------- Összegzés ---------- */
 
 function showSummary() {
@@ -681,7 +659,6 @@ function showSummary() {
 
 $('btn-check').addEventListener('click', checkCurrentQuestion);
 $('btn-next').addEventListener('click', nextQuestion);
-$('btn-quick-hit').addEventListener('click', simulateQuickHit);
 $('btn-restart').addEventListener('click', () => state.bank.length && startRound());
 $('btn-summary-restart').addEventListener('click', () => startRound());
 $('btn-retry-wrong').addEventListener('click', () => {
