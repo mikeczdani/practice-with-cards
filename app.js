@@ -7,11 +7,16 @@ const ALL_CATEGORIES = '__all__';
 
 // Rangok a 120 kérdéses bankhoz skálázva (kérdésenként 25 XP)
 const RANKS = [
-  { minXp: 0, name: 'CLOUD NOVICE', color: 'text-slate-400', bar: 'bg-slate-400' },
-  { minXp: 300, name: 'NODE OPERATOR', color: 'text-emerald-400', bar: 'bg-emerald-400' },
-  { minXp: 750, name: 'STACK ARCHITECT', color: 'text-cyan-400', bar: 'bg-cyan-400' },
-  { minXp: 1500, name: 'HYPERVISOR MASTER', color: 'text-amber-400', bar: 'bg-amber-400' },
-  { minXp: 2400, name: 'CLOUD OVERLORD', color: 'text-purple-400', bar: 'bg-purple-400' },
+  { minXp: 0, name: 'NOVICE', color: 'text-slate-400', bar: 'bg-slate-400' },
+  { minXp: 100, name: 'ROOKIE', color: 'text-lime-400', bar: 'bg-lime-400' },
+  { minXp: 250, name: 'APPRENTICE', color: 'text-emerald-400', bar: 'bg-emerald-400' },
+  { minXp: 500, name: 'ADEPT', color: 'text-teal-400', bar: 'bg-teal-400' },
+  { minXp: 800, name: 'SKILLED', color: 'text-cyan-400', bar: 'bg-cyan-400' },
+  { minXp: 1200, name: 'VETERAN', color: 'text-sky-400', bar: 'bg-sky-400' },
+  { minXp: 1700, name: 'EXPERT', color: 'text-purple-400', bar: 'bg-purple-400' },
+  { minXp: 2300, name: 'MASTER', color: 'text-fuchsia-400', bar: 'bg-fuchsia-400' },
+  { minXp: 3000, name: 'GRANDMASTER', color: 'text-amber-400', bar: 'bg-amber-400' },
+  { minXp: 3800, name: 'LEGEND', color: 'text-orange-400', bar: 'bg-orange-400' },
 ];
 
 const MILESTONE_LABELS = {

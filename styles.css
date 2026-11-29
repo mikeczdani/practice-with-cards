@@ -242,6 +242,11 @@ html.light .text-cyan-400 { color: #0e7490; }
 html.light .text-amber-300,
 html.light .text-amber-400 { color: #b45309; }
 html.light .text-purple-400 { color: #7c3aed; }
+html.light .text-lime-400 { color: #4d7c0f; }
+html.light .text-teal-400 { color: #0f766e; }
+html.light .text-sky-400 { color: #0369a1; }
+html.light .text-fuchsia-400 { color: #a21caf; }
+html.light .text-orange-400 { color: #c2410c; }
 
 /* Komponensek */
 html.light .quiz-card { background-color: #ffffff; border-color: #e2e8f0; }
