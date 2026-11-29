@@ -1,5 +1,22 @@
-//Demo
-futurisztikus_felh_openstack_zh_demo (1).html
+# Demo
+futurisztikus_felh_openstack_zh_demo*.html
 
-//Bank
-felho_zh_kerdesbank_120.json
+# Függőségek és build
+node_modules/
+dist/
+build/
+
+# Naplók
+*.log
+npm-debug.log*
+
+# Környezeti fájlok
+.env
+.env.*
+
+# Szerkesztő és operációs rendszer
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

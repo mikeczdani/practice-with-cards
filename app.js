@@ -292,6 +292,15 @@ function initBank(data) {
 }
 
 async function loadBank() {
+  // Elsődleges forrás: a questions.js által beágyazott kérdésbank
+  if (window.QUESTION_BANK) {
+    try {
+      initBank(window.QUESTION_BANK);
+      return;
+    } catch (err) {
+      console.warn('A beágyazott kérdésbank hibás:', err);
+    }
+  }
   try {
     const res = await fetch(BANK_URL);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
