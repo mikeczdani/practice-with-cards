@@ -83,7 +83,17 @@
     </div>
   </header>
 
-  <main id="stage" class="flex-1 max-w-3xl w-full mx-auto px-5 sm:px-8 py-8 sm:py-12 flex flex-col items-center justify-center">
+  <!-- Fejléc alatti aréna: streak alatt változó háttérrel és hulló streak-számokkal -->
+  <div id="arena-wrapper" class="relative flex-1 flex flex-col overflow-hidden">
+    <!-- Pokol réteg (20x+) -->
+    <div id="inferno-layer" class="absolute inset-0 z-0" aria-hidden="true">
+      <div id="inferno-embers" class="absolute inset-0"></div>
+    </div>
+
+    <!-- Hulló streak-számok -->
+    <div id="streak-rain-layer" class="absolute inset-0 z-[1] overflow-hidden pointer-events-none" aria-hidden="true"></div>
+
+  <main id="stage" class="relative z-10 flex-1 max-w-3xl w-full mx-auto px-5 sm:px-8 py-8 sm:py-12 flex flex-col items-center justify-center">
 
     <!-- Betöltési / hibaállapot -->
     <section id="load-state" class="quiz-card w-full rounded-xl p-6 sm:p-10 text-center">
@@ -157,9 +167,10 @@
     </section>
   </main>
 
-  <footer class="text-center font-mono text-[10px] tracking-widest text-slate-600 pb-4">
+  <footer class="relative z-10 text-center font-mono text-[10px] tracking-widest text-slate-600 pb-4">
     1–4: VÁLASZTÁS · ENTER: ELLENŐRZÉS / TOVÁBB
   </footer>
+  </div>
 
   <script src="app.js"></script>
 </body>

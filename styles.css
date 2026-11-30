@@ -340,3 +340,88 @@ html.light .text-zinc-300 { color: #52525b; }
 html.light .text-neutral-50 { color: #171717; }
 html.light .bg-zinc-300 { background-color: #71717a; }
 html.light .bg-neutral-50 { background-color: #171717; }
+
+/* ===== Streak háttér: aréna, pokol réteg és hulló számok =====
+   Az aréna a fejléc alatti terület. A --arena-t (0..1) értéket a JS állítja a streak alapján,
+   a két végszínt a téma adja, így a témaváltás külön JS nélkül működik. */
+#arena-wrapper {
+  --arena-t: 0;
+  --arena-from: #0a0a0a;
+  --arena-to: #000000;
+  background-color: var(--arena-from);
+  background-color: color-mix(in srgb, var(--arena-from), var(--arena-to) calc(var(--arena-t) * 100%));
+  transition: background-color 0.6s ease;
+}
+html.light #arena-wrapper {
+  --arena-from: #f4f5f8;
+  --arena-to: #d3d4da;
+}
+
+/* 20x+ pokol: pulzáló láva- és parázsfény */
+@keyframes inferno-pulse {
+  0%, 100% { opacity: 0.72; transform: scaleY(1); }
+  50% { opacity: 1; transform: scaleY(1.06); }
+}
+
+#inferno-layer {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+  background:
+    radial-gradient(ellipse 95% 58% at 50% 105%, rgba(185, 28, 28, 0.52) 0%, rgba(127, 29, 29, 0.28) 42%, rgba(24, 3, 5, 0.92) 78%, #040001 100%),
+    linear-gradient(180deg, #050001 0%, #140204 55%, #2b0408 100%);
+}
+#inferno-layer.is-active { opacity: 1; }
+
+#inferno-embers {
+  background: radial-gradient(ellipse 75% 42% at 50% 100%, rgba(234, 88, 12, 0.34) 0%, rgba(220, 38, 38, 0.16) 50%, transparent 80%);
+  transform-origin: bottom center;
+  animation: inferno-pulse 3.6s ease-in-out infinite;
+}
+
+html.light #inferno-layer {
+  background:
+    radial-gradient(ellipse 95% 58% at 50% 105%, rgba(239, 68, 68, 0.4) 0%, rgba(248, 113, 113, 0.2) 45%, rgba(255, 241, 238, 0.92) 80%, #fff1ee 100%),
+    linear-gradient(180deg, #fff6f3 0%, #ffe7e1 55%, #ffd5cb 100%);
+}
+html.light #inferno-embers {
+  background: radial-gradient(ellipse 75% 42% at 50% 100%, rgba(249, 115, 22, 0.32) 0%, rgba(239, 68, 68, 0.15) 50%, transparent 80%);
+}
+
+/* Háttérben hulló streak-számok */
+@keyframes streak-rain-fall {
+  0% { transform: translate3d(0, -12vh, 0) rotate(var(--rot-start, -4deg)); }
+  100% { transform: translate3d(0, 112vh, 0) rotate(var(--rot-end, 4deg)); }
+}
+
+.falling-streak-num {
+  position: absolute;
+  top: 0;
+  user-select: none;
+  pointer-events: none;
+  opacity: var(--rain-opacity, 0.05);
+  line-height: 1;
+  will-change: transform;
+  animation: streak-rain-fall var(--fall-dur, 9s) linear forwards;
+}
+.rain-neutral { color: #e5e5e5; }
+.rain-cyan { color: #22d3ee; }
+.rain-gold { color: #facc15; }
+.rain-red { color: #ef4444; }
+.rain-orange { color: #f97316; }
+
+/* Világos témában sötétebb színek és külön átlátszatlanság. A két téma értékét itt állítsd:
+   sötét: a .falling-streak-num szabályban (--rain-opacity), világos: itt. */
+html.light { --rain-opacity: 0.05; }
+html.light .rain-neutral { color: #525252; }
+html.light .rain-cyan { color: #0891b2; }
+html.light .rain-gold { color: #ca8a04; }
+html.light .rain-red { color: #dc2626; }
+html.light .rain-orange { color: #ea580c; }
+
+@media (prefers-reduced-motion: reduce) {
+  .falling-streak-num,
+  #inferno-embers { animation: none; }
+  #arena-wrapper,
+  #inferno-layer { transition: none; }
+}

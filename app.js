@@ -214,10 +214,99 @@ function showRankUpBanner(rankName) {
 
 const STREAK_BADGE_BASE = 'self-start mb-3 font-mono text-[11px] font-bold tracking-widest px-2 py-1 border';
 
+/* ---------- Streak háttér (aréna, pokol réteg, hulló számok) ---------- */
+
+const INFERNO_STREAK = 20;          // ettől a streaktől pokol-háttér és piros/narancs számok
+const RAIN_SPAWN_INTERVAL_MS = 620;
+const RAIN_COLOR_CLASSES = ['rain-neutral', 'rain-cyan', 'rain-gold', 'rain-red', 'rain-orange'];
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let streakRainInterval = null;
+
+// Háttéreffektek csak akkor, ha van streak, és a kérdéskártya látszik (nem a feltöltő- vagy eredményoldalon)
+function streakEffectsActive() {
+  return state.streak >= 2 && !$('quiz-card').classList.contains('hidden');
+}
+
+function updateArenaBackground() {
+  const arena = $('arena-wrapper');
+  const inferno = $('inferno-layer');
+
+  if (!streakEffectsActive()) {
+    arena.style.setProperty('--arena-t', '0');
+    inferno.classList.remove('is-active');
+    return;
+  }
+  if (state.streak >= INFERNO_STREAK) {
+    arena.style.setProperty('--arena-t', '1');
+    inferno.classList.add('is-active');
+    return;
+  }
+  // 2x és a pokol-küszöb között fokozatosan sötétedő (világos témában szürkülő) háttér
+  inferno.classList.remove('is-active');
+  const t = Math.min(1, (state.streak - 2) / (INFERNO_STREAK - 3));
+  arena.style.setProperty('--arena-t', t.toFixed(3));
+}
+
+function rainColorClass() {
+  if (state.streak >= INFERNO_STREAK) return Math.random() > 0.4 ? 'rain-red' : 'rain-orange';
+  if (state.streak >= 10) return 'rain-gold';
+  if (state.streak >= 5) return 'rain-cyan';
+  return 'rain-neutral';
+}
+
+function spawnFallingStreakNumber() {
+  if (!streakEffectsActive() || document.hidden || reducedMotion.matches) return;
+  const layer = $('streak-rain-layer');
+
+  const useSyne = Math.random() > 0.45;
+  const num = el('span', `falling-streak-num ${useSyne ? 'font-display font-extrabold' : 'font-mono font-bold'} ${rainColorClass()}`,
+    `${state.streak}x`);
+
+  // Változó méret, vízszintes pozíció és esési sebesség
+  const durationSec = 5.5 + Math.random() * 6.5;
+  num.style.fontSize = `${(1.6 + Math.random() * 3.8).toFixed(2)}rem`;
+  num.style.left = `${(2 + Math.random() * 92).toFixed(1)}%`;
+  num.style.setProperty('--fall-dur', `${durationSec.toFixed(2)}s`);
+  num.style.setProperty('--rot-start', `${(Math.random() * 16 - 8).toFixed(1)}deg`);
+  num.style.setProperty('--rot-end', `${(Math.random() * 16 - 8).toFixed(1)}deg`);
+
+  layer.appendChild(num);
+  setTimeout(() => num.remove(), durationSec * 1000 + 200);
+}
+
+function syncStreakRain() {
+  const layer = $('streak-rain-layer');
+
+  if (!streakEffectsActive() || reducedMotion.matches) {
+    clearInterval(streakRainInterval);
+    streakRainInterval = null;
+    layer.textContent = '';
+    return;
+  }
+
+  // A már hulló számok felveszik az aktuális streaket és színt
+  layer.querySelectorAll('.falling-streak-num').forEach((node) => {
+    node.textContent = `${state.streak}x`;
+    node.classList.remove(...RAIN_COLOR_CLASSES);
+    node.classList.add(rainColorClass());
+  });
+
+  if (!streakRainInterval) {
+    // Azonnali indítás néhány elemmel, majd folyamatos utánpótlás
+    for (let i = 0; i < 4; i++) setTimeout(spawnFallingStreakNumber, i * 280);
+    streakRainInterval = setInterval(spawnFallingStreakNumber, RAIN_SPAWN_INTERVAL_MS);
+  }
+}
+
+// Ha a felhasználó közben bekapcsolja a csökkentett mozgást, a hullás leáll
+reducedMotion.addEventListener('change', syncStreakRain);
+
 function updateStreakVisuals() {
   const card = $('quiz-card');
   const badge = $('streak-badge');
   card.classList.remove('streak-tier-1', 'streak-tier-2', 'streak-tier-3', 'streak-tier-4');
+  updateArenaBackground();
+  syncStreakRain();
 
   // A jelvény csak akkor látszik, ha van streak, és a kérdéskártya is látható
   if (state.streak < 2 || card.classList.contains('hidden')) {
