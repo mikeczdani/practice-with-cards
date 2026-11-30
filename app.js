@@ -17,6 +17,16 @@ const RANKS = [
   { minXp: 2300, name: 'MASTER', color: 'text-fuchsia-400', bar: 'bg-fuchsia-400' },
   { minXp: 3000, name: 'GRANDMASTER', color: 'text-amber-400', bar: 'bg-amber-400' },
   { minXp: 3800, name: 'LEGEND', color: 'text-orange-400', bar: 'bg-orange-400' },
+  { minXp: 4600, name: 'CHAMPION', color: 'text-red-400', bar: 'bg-red-400' },
+  { minXp: 5500, name: 'PARAGON', color: 'text-rose-400', bar: 'bg-rose-400' },
+  { minXp: 6500, name: 'TITAN', color: 'text-pink-400', bar: 'bg-pink-400' },
+  { minXp: 7600, name: 'SOVEREIGN', color: 'text-violet-400', bar: 'bg-violet-400' },
+  { minXp: 8800, name: 'ASCENDANT', color: 'text-indigo-400', bar: 'bg-indigo-400' },
+  { minXp: 10100, name: 'MYTHIC', color: 'text-blue-400', bar: 'bg-blue-400' },
+  { minXp: 11500, name: 'IMMORTAL', color: 'text-green-400', bar: 'bg-green-400' },
+  { minXp: 13000, name: 'ETERNAL', color: 'text-yellow-400', bar: 'bg-yellow-400' },
+  { minXp: 14600, name: 'CELESTIAL', color: 'text-zinc-300', bar: 'bg-zinc-300' },
+  { minXp: 16500, name: 'APEX', color: 'text-neutral-50', bar: 'bg-neutral-50' },
 ];
 
 const MILESTONE_LABELS = {

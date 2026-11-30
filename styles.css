@@ -327,3 +327,16 @@ html:not(.light) .selection\:bg-slate-700::selection { background-color: #404040
 html body .status-strip.is-correct.strip-tier-2 { background-color: #22d3ee; }
 html body .status-strip.is-correct.strip-tier-3 { background-color: #facc15; }
 html body .status-strip.is-correct.strip-tier-4 { background-color: #ef4444; }
+
+/* Magasabb rangok színei világos témában (a neon árnyalatok fehér háttéren nem olvashatók) */
+html.light .text-rose-400 { color: #be123c; }
+html.light .text-pink-400 { color: #be185d; }
+html.light .text-violet-400 { color: #6d28d9; }
+html.light .text-indigo-400 { color: #4338ca; }
+html.light .text-blue-400 { color: #1d4ed8; }
+html.light .text-green-400 { color: #15803d; }
+html.light .text-yellow-400 { color: #a16207; }
+html.light .text-zinc-300 { color: #52525b; }
+html.light .text-neutral-50 { color: #171717; }
+html.light .bg-zinc-300 { background-color: #71717a; }
+html.light .bg-neutral-50 { background-color: #171717; }

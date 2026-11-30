@@ -12,7 +12,7 @@ The UI is in Hungarian. There is no build step and no backend: it is plain HTML,
 - **Matching questions:** each right-hand option can be used once. Options already picked in another row are hidden. After checking, wrong rows show the correct answer.
 - **Gamification:**
   - +25 XP for every correct answer, saved between sessions.
-  - 10 ranks, from `NOVICE` to `LEGEND`, with a progress bar to the next rank.
+  - 20 ranks, from `NOVICE` to `APEX` (16,500 XP), with a progress bar to the next rank.
   - Streak badge above the card, a pulsing card glow, a colored side strip and milestone animations at 3, 5, 10, 15 and 20+ correct answers in a row.
 - **Results screen:** score, and wrong answers grouped by category. You can retry only the questions you got wrong.
 - **Resume:** open the bank upload screen at any time and return to exactly where you were.
