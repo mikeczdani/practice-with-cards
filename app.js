@@ -49,6 +49,9 @@ const state = {
   xp: Number(localStorage.getItem(XP_STORAGE_KEY)) || 0,
   rankIdx: 0,
   streak: 0,
+  controls: [],                    // az aktuális kérdés kitölthető elemei (cloze, select, slot, checkbox)
+  dropValues: {},                  // drag & drop: célmező azonosító -> beillesztett érték
+  selectedToken: null,             // drag & drop: kattintással kiválasztott token
   activeCategory: ALL_CATEGORIES,  // a futó kör kategóriája
   returnTo: null,                  // 'quiz-card' | 'summary', ha a bank képernyőn vagyunk
 };
@@ -391,27 +394,140 @@ function showFloatingXp(x, y) {
   setTimeout(() => badge.remove(), 1100);
 }
 
+/* ---------- Kérdésbank ellenőrzése ---------- */
+
+const PLACEHOLDER_RE = /\[\[(\w+)\]\]/g;
+
+function placeholderIds(template) {
+  return [...String(template).matchAll(PLACEHOLDER_RE)].map((m) => m[1]);
+}
+
+function isPlainObject(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function isAnswerValue(v) {
+  return (typeof v === 'string' && v.trim() !== '') || (typeof v === 'number' && Number.isFinite(v));
+}
+
+function assertUniqueIds(ids, where) {
+  const dup = ids.find((id, i) => ids.indexOf(id) !== i);
+  if (dup) throw new Error(`${where}: a(z) [[${dup}]] helyőrző többször szerepel.`);
+}
+
+// Minden helyőrzőhöz legyen megoldás, és ne legyen olyan megoldás, amihez nincs helyőrző
+function assertKeysMatch(ids, obj, where, what) {
+  const missing = ids.find((id) => !Object.prototype.hasOwnProperty.call(obj, id));
+  if (missing) throw new Error(`${where}: a(z) [[${missing}]] helyőrzőhöz nincs ${what}.`);
+  const extra = Object.keys(obj).find((k) => !ids.includes(k));
+  if (extra) throw new Error(`${where}: a(z) "${extra}" ${what} nem szerepel helyőrzőként a szövegben.`);
+}
+
+function validateSelects(template, selects, where) {
+  if (typeof template !== 'string' || !isPlainObject(selects)) {
+    throw new Error(`${where}: hiányzik a template vagy a selects mező.`);
+  }
+  const ids = placeholderIds(template);
+  if (!ids.length) throw new Error(`${where}: a template-ben nincs [[azonosító]] helyőrző.`);
+  assertUniqueIds(ids, where);
+  assertKeysMatch(ids, selects, where, 'legördülő (selects)');
+  ids.forEach((id) => {
+    const s = selects[id];
+    if (!isPlainObject(s) || !Array.isArray(s.options) || s.options.length < 2 || !s.options.every(isAnswerValue)) {
+      throw new Error(`${where}: a(z) [[${id}]] legördülőnek legalább 2 nem üres opció kell.`);
+    }
+    if (!s.options.map(String).includes(String(s.correct))) {
+      throw new Error(`${where}: a(z) [[${id}]] helyes értéke nincs az opciók között.`);
+    }
+  });
+}
+
+function validateQuestion(q, n) {
+  if (!q || typeof q.question !== 'string') throw new Error(`A(z) ${n}. kérdés szövege hiányzik.`);
+  const where = `A(z) ${n}. kérdés (${q.type})`;
+
+  switch (q.type) {
+    case 'mcq':
+      if (!Array.isArray(q.options) || q.options.length < 2 || !Number.isInteger(q.correctAnswer) || !q.options[q.correctAnswer]) {
+        throw new Error(`A(z) ${n}. feleletválasztós kérdés hibás (options / correctAnswer).`);
+      }
+      break;
+
+    case 'matching':
+      if (!Array.isArray(q.leftItems) || !Array.isArray(q.rightItems) || !q.correctMatches) {
+        throw new Error(`A(z) ${n}. párosítós kérdés hibás (leftItems / rightItems / correctMatches).`);
+      }
+      break;
+
+    case 'cloze_input': {
+      if (typeof q.template !== 'string' || !isPlainObject(q.blanks)) {
+        throw new Error(`${where}: hiányzik a template vagy a blanks mező.`);
+      }
+      const ids = placeholderIds(q.template);
+      if (!ids.length) throw new Error(`${where}: a template-ben nincs [[azonosító]] helyőrző.`);
+      assertUniqueIds(ids, where);
+      assertKeysMatch(ids, q.blanks, where, 'megoldás (blanks)');
+      ids.forEach((id) => {
+        const list = Array.isArray(q.blanks[id]) ? q.blanks[id] : [q.blanks[id]];
+        if (!list.length || !list.every(isAnswerValue)) throw new Error(`${where}: a(z) [[${id}]] megoldása üres.`);
+      });
+      break;
+    }
+
+    case 'cloze_select':
+      validateSelects(q.template, q.selects, where);
+      break;
+
+    case 'composite':
+      if (!Array.isArray(q.parts) || !q.parts.length) throw new Error(`${where}: a parts tömb üres vagy hiányzik.`);
+      q.parts.forEach((part, pi) => {
+        const partWhere = `${where}, ${pi + 1}. rész`;
+        if (part && part.kind === 'checkbox') {
+          const okOptions = Array.isArray(part.options) && part.options.length >= 2 && part.options.every(
+            (o) => isPlainObject(o) && o.id != null && typeof o.text === 'string' && typeof o.correct === 'boolean'
+          );
+          if (!okOptions) throw new Error(`${partWhere}: a checkbox opciókhoz id, text és logikai (true/false) correct mező kell.`);
+        } else if (part && part.kind === 'cloze_select') {
+          validateSelects(part.template, part.selects, partWhere);
+        } else {
+          throw new Error(`${partWhere}: ismeretlen kind: ${part && part.kind}`);
+        }
+      });
+      break;
+
+    case 'drag_drop': {
+      if (!Array.isArray(q.bank) || q.bank.length < 2 || !q.bank.every(isAnswerValue)) {
+        throw new Error(`${where}: a bank legalább 2 nem üres elemet tartalmazzon.`);
+      }
+      if (!Array.isArray(q.items) || !q.items.length || !q.items.every((it) => isPlainObject(it) && typeof it.template === 'string')) {
+        throw new Error(`${where}: az items tömb elemeinek template mezője kell.`);
+      }
+      if (!isPlainObject(q.correctDrops)) throw new Error(`${where}: hiányzik a correctDrops mező.`);
+      if (q.contextHtml != null && typeof q.contextHtml !== 'string') throw new Error(`${where}: a contextHtml szöveg legyen.`);
+      const ids = q.items.flatMap((it) => placeholderIds(it.template));
+      if (!ids.length) throw new Error(`${where}: az items szövegeiben nincs [[azonosító]] helyőrző.`);
+      assertUniqueIds(ids, where);
+      assertKeysMatch(ids, q.correctDrops, where, 'megoldás (correctDrops)');
+      const bank = q.bank.map(String);
+      const notInBank = ids.find((id) => !bank.includes(String(q.correctDrops[id])));
+      if (notInBank) {
+        throw new Error(`${where}: a(z) [[${notInBank}]] helyes értéke ("${q.correctDrops[notInBank]}") nincs a bankban.`);
+      }
+      break;
+    }
+
+    default:
+      throw new Error(`A(z) ${n}. kérdés típusa ismeretlen: ${q.type}`);
+  }
+}
+
 /* ---------- Betöltés ---------- */
 
 function initBank(data) {
   if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
     throw new Error('Érvénytelen kérdésbank formátum.');
   }
-  data.questions.forEach((q, i) => {
-    const n = i + 1;
-    if (!q || typeof q.question !== 'string') throw new Error(`A(z) ${n}. kérdés szövege hiányzik.`);
-    if (q.type === 'mcq') {
-      if (!Array.isArray(q.options) || q.options.length < 2 || !Number.isInteger(q.correctAnswer) || !q.options[q.correctAnswer]) {
-        throw new Error(`A(z) ${n}. feleletválasztós kérdés hibás (options / correctAnswer).`);
-      }
-    } else if (q.type === 'matching') {
-      if (!Array.isArray(q.leftItems) || !Array.isArray(q.rightItems) || !q.correctMatches) {
-        throw new Error(`A(z) ${n}. párosítós kérdés hibás (leftItems / rightItems / correctMatches).`);
-      }
-    } else {
-      throw new Error(`A(z) ${n}. kérdés típusa ismeretlen: ${q.type}`);
-    }
-  });
+  data.questions.forEach((q, i) => validateQuestion(q, i + 1));
   state.bank = data.questions;
   buildCategorySelect();
   startRound();
@@ -536,11 +652,74 @@ function buildBankPrompt() {
     correctMatches: { '1': 'B', '2': 'C', '3': 'A' },
     explanation: 'Keystone = IAM, Glance = AMI, Cinder = EBS.',
   };
+  const clozeInputExample = {
+    id: 3,
+    type: 'cloze_input',
+    category: 'Cinder',
+    question: 'Egészítsd ki a Cinder kvótaszámítást! (Egy-egy számot vagy szót kell begépelni.)',
+    template: 'Egy 100 GB-os volume és a róla készült két snapshot együtt [[g1]] GB-ot foglal a <b>gigabytes</b> kvótából, a <b>snapshots</b> kvótából pedig [[g2]] darabot.',
+    blanks: { g1: '300', g2: ['2', 'kettő'] },
+    explanation: 'A gigabytes kvóta összeadja a volume-ok és a snapshotok méretét: 100 + 100 + 100 = 300 GB; a snapshot darabszám 2.',
+  };
+  const clozeSelectExample = {
+    id: 4,
+    type: 'cloze_select',
+    category: 'AWS',
+    question: 'Egészítsd ki a mondatot a helyes értékekkel!',
+    template: 'Egyetlen EC2 példány SLA-ja [[s1]], a 99,99%-os rendelkezésre álláshoz legalább [[s2]] Availability Zone kell.',
+    selects: {
+      s1: { options: ['99,5%', '99,9%', '99,95%'], correct: '99,5%' },
+      s2: { options: ['1', '2', '3'], correct: '2' },
+    },
+    explanation: 'Egy példány SLA-ja 99,5%; a 99,99%-hoz legalább két AZ-ben futó példány kell.',
+  };
+  const compositeExample = {
+    id: 5,
+    type: 'composite',
+    category: 'AWS',
+    question: 'Egy EC2 példány hálózati védelmét Security Group és Network ACL adja.',
+    parts: [
+      {
+        kind: 'checkbox',
+        label: 'a. Jelöld be a helyes állításokat!',
+        options: [
+          { id: 'a', text: 'A Security Group állapotkövető (stateful).', correct: true },
+          { id: 'b', text: 'A Network ACL állapotkövető (stateful).', correct: false },
+          { id: 'c', text: 'A Network ACL állapotmentes (stateless).', correct: true },
+        ],
+      },
+      {
+        kind: 'cloze_select',
+        label: 'b. Egészítsd ki!',
+        template: 'A Security Group [[c1]] szinten, a Network ACL [[c2]] szinten szűr.',
+        selects: {
+          c1: { options: ['példány', 'alhálózat', 'régió'], correct: 'példány' },
+          c2: { options: ['példány', 'alhálózat', 'régió'], correct: 'alhálózat' },
+        },
+      },
+    ],
+    explanation: 'Security Group: stateful, példány szintű; Network ACL: stateless, alhálózat szintű.',
+  };
+  const dragDropExample = {
+    id: 6,
+    type: 'drag_drop',
+    category: 'OpenStack alapok',
+    question: 'Húzd a megfelelő OpenStack szolgáltatást a feladatához!',
+    contextHtml: 'Egy token többször is felhasználható, és vannak felesleges tokenek is.',
+    bank: ['Keystone', 'Glance', 'Nova', 'Cinder', 'Swift', 'Neutron', 'Heat'],
+    items: [
+      { template: 'a. Azonosítás és tokenkiadás: [[d1]]' },
+      { template: 'b. Lemezképek (image) nyilvántartása: [[d2]]' },
+      { template: 'c. Tartós blokktároló (volume): [[d3]]' },
+    ],
+    correctDrops: { d1: 'Keystone', d2: 'Glance', d3: 'Cinder' },
+    explanation: 'Keystone: identitás; Glance: image-ek; Cinder: blokktároló.',
+  };
   const wrapperExample = {
     title: 'Tárgy neve – Teljes ZH kérdésbank (N kérdés)',
     version: '1.0',
-    totalQuestions: 2,
-    questions: [mcqExample, matchingExample],
+    totalQuestions: 6,
+    questions: [mcqExample, matchingExample, clozeInputExample, clozeSelectExample, compositeExample, dragDropExample],
   };
 
   return [
@@ -560,7 +739,7 @@ function buildBankPrompt() {
     '',
     '## Közös mezők minden kérdésnél',
     '- id: egész szám, 1-től kezdve folyamatosan növekvő, nem ismétlődhet.',
-    '- type: pontosan "mcq" vagy "matching".',
+    '- type: pontosan a következők egyike: "mcq", "matching", "cloze_input", "cloze_select", "composite", "drag_drop".',
     '- category: rövid témakör-név (szöveg). Használj következetes, ismétlődő kategórianeveket (például a tananyag fejezetei szerint), mert az alkalmazás ezek alapján szűr.',
     '- question: a kérdés szövege.',
     '- explanation: 1-2 mondatos magyarázat, miért helyes a válasz. Mindig legyen kitöltve.',
@@ -579,12 +758,40 @@ function buildBankPrompt() {
     '- A jobb oldali elemek sorrendje legyen összekeverve, ne ugyanabban a sorrendben álljanak, mint a bal oldaliak.',
     '- A matching kérdésnél NEM kell options és correctAnswer mező, az mcq-nál pedig NEM kell leftItems, rightItems és correctMatches.',
     '',
+    '## Helyőrzők és sablonok (a négy kitöltős típushoz)',
+    '- A template szövegekben a kitöltendő helyeket [[azonosító]] jelöli, például [[b1]]. Az azonosító csak betűt, számjegyet és aláhúzást tartalmazhat, és kérdésen belül (composite-nál részen belül) nem ismétlődhet.',
+    '- Minden helyőrzőhöz pontosan egy megoldás tartozzon, és ne legyen olyan megoldás, amelyhez nincs helyőrző. Az alkalmazás ezt ellenőrzi, és eltérés esetén elutasítja a fájlt.',
+    '- A template és a contextHtml mezőben csak ez az egyszerű HTML használható: <sup>, <sub>, <b>, <strong>, <i>, <em>, <u>, <code>, <br>, <span>, <div>, <p>, <ul>, <ol>, <li>. Matematikai változóhoz: <span class="math-var">x</span>. Mátrixhoz: <div class="matrix-bracket" style="grid-template-columns: repeat(OSZLOPSZÁM, 2rem);">...cellák <span>-ekben...</div>. Más címke, attribútum, link, kép vagy script nem jelenik meg.',
+    '- A szövegben szereplő <, > és & jelet HTML-ként kell írni (&lt;, &gt;, &amp;), különben a sablon hibásan jelenik meg. A question, explanation, options, label és text mezők sima szövegek, oda ne írj HTML-t.',
+    '',
+    '## "cloze_input" (begépelős kiegészítés)',
+    '- template: a szöveg vagy képlet, a begépelendő helyeken [[azonosító]] helyőrzővel.',
+    '- blanks: objektum, kulcs a helyőrző azonosítója, érték a helyes válasz szövegként (például "300"). Ha több megfogalmazás is helyes, adj meg tömböt (például ["2", "kettő"]); az első elem jelenik meg helyes válaszként.',
+    '- Az ellenőrzés kis- és nagybetűtől, felesleges szóköztől, valamint számoknál a tizedesvessző/-ponttól független, de egyébként pontos egyezést vár. Ezért rövid, egyértelmű válaszokat kérj (szám, egy szó, rövid kifejezés), és a kérdésben jelezd a formátumot (például mértékegység nélkül, egész szám).',
+    '',
+    '## "cloze_select" (beágyazott legördülők)',
+    '- template: mondat [[azonosító]] helyőrzőkkel.',
+    '- selects: objektum, kulcs a helyőrző azonosítója, érték {"options": [...], "correct": "..."}. Az options legalább 2, legfeljebb 6-8 elem, és a correct pontosan (betűre egyezően) szerepeljen az options között.',
+    '',
+    '## "composite" (több részből álló feladat)',
+    '- parts: tömb, a részek sorrendben jelennek meg. Minden résznek van kind és label mezője (a label rövid felirat, például "a. Jelöld be a helyes állításokat!").',
+    '- kind "checkbox": options tömb, elemei {"id": "a", "text": "...", "correct": true vagy false}. Több helyes is lehet, és az is, hogy egyik sem helyes. Legalább 3 opció legyen.',
+    '- kind "cloze_select": template és selects mező, ugyanúgy, mint a cloze_select típusnál.',
+    '- Akkor használd, ha egy közös leírásra (forgatókönyv, konfiguráció, számpélda) több összefüggő kérdés épül.',
+    '',
+    '## "drag_drop" (tokenek behúzása)',
+    '- bank: a behúzható tokenek tömbje (rövid szövegek vagy számok szövegként).',
+    '- items: tömb, elemei {"template": "..."}, minden sor egy vagy több [[azonosító]] célmezővel.',
+    '- correctDrops: objektum, kulcs a célmező azonosítója, érték a helyes token. Minden helyes token betűre egyezően szerepeljen a bankban.',
+    '- Egy token többször is felhasználható. A bankban legyenek felesleges, de hihető tokenek is (a helyes értékek számának legalább kb. 30-50%-a pluszban), hogy ne lehessen kizárásos alapon kitölteni.',
+    '- contextHtml: opcionális, a tokenek és a feladatsorok között megjelenő kiegészítő leírás (például egy mátrix vagy táblázatszerű adat).',
+    '',
     '## Tartalmi szabályok',
     '- Kizárólag a mellékelt dokumentumok tartalmára támaszkodj. Ne találj ki tényeket, és ne használj külső tudást, ami ellentmond a dokumentumoknak.',
     '- Fedd le egyenletesen a teljes anyagot, minden fontos témakörből legyen kérdés. Ne ismételd ugyanazt a kérdést kicsit átfogalmazva.',
     '- Keverd a nehézségeket: definíciók, összehasonlítások, működési részletek, számolós vagy forgatókönyv-alapú kérdések.',
     '- Ha az előadás és a labor anyag eltér egymástól, érdemes külön kérdést készíteni a különbségre, és a kérdésben jelöld, melyik anyagra vonatkozik.',
-    '- Arány: a kérdések körülbelül 85-90%-a legyen "mcq", a többi "matching".',
+    '- Arány: körülbelül 60% "mcq", 10-15% "matching", a maradék 25-30% oszoljon el a "cloze_input", "cloze_select", "composite" és "drag_drop" típusok között. A kitöltős típusokat ott használd, ahol a tartalom indokolja (számolás, képlet, konfigurációs érték, definíció kiegészítése, folyamat lépései, összefüggő forgatókönyv). Ha a dokumentumok nem adnak ilyen anyagot, inkább maradj az mcq és matching típusnál, mint hogy erőltetett kérdéseket gyárts.',
     '- Alapértelmezett darabszám: 60 kérdés, kivéve ha a felhasználó más mennyiséget kér.',
     '- A kérdések és magyarázatok nyelve a dokumentumok nyelve legyen (alapértelmezésben magyar), a szakkifejezéseket hagyd az eredeti angol alakjukban.',
     '',
@@ -597,6 +804,9 @@ function buildBankPrompt() {
     '- Kérdés-válasz átfedés: a helyes válasz ne ismételje szó szerint a kérdés kifejezéseit úgy, hogy a rossz válaszok ne tennék ugyanezt. Szándékosan oszd el az átfedést az opciók között.',
     '- Szóválasztás: ne használj csak a rossz válaszokban abszolút szavakat (mindig, soha, kizárólag, minden esetben), és ne legyen a helyes válasz az egyetlen óvatosan megfogalmazott (általában, bizonyos esetekben).',
     '- Párosítós kérdésnél a jobb oldali elemek hossza és formája is legyen hasonló (zárójel, szám és hasonlók ugyanúgy oszoljanak el), és több bal oldali elemhez is legyen hihető jobb oldali jelölt, hogy ne lehessen kizárásos alapon végigpárosítani.',
+    '- Legördülőknél (cloze_select, composite) ugyanezek a szabályok érvényesek az opciókra, és a mondat nyelvtana ne árulja el a helyes választ (például névelő, rag vagy egyes/többes szám csak egy opcióhoz illeszkedjen). Ha szükséges, fogalmazd át úgy a mondatot, hogy minden opció nyelvtanilag beilleszthető legyen.',
+    '- Checkbox részeknél a helyes állítások száma változzon kérdésről kérdésre (ne mindig 2), és a helyes és hibás állítások hossza, részletessége legyen hasonló.',
+    '- Drag & drop banknál a felesleges tokenek ugyanabból a fogalomkörből származzanak, mint a helyesek (például szolgáltatásnevek mellé más szolgáltatásnevek, számok mellé hihető számok).',
     '',
     '## Ellenőrzés a válasz előtt',
     'Mielőtt visszaadod a JSON-t, ellenőrizd magadban:',
@@ -606,6 +816,10 @@ function buildBankPrompt() {
     '4. Minden matching-ben a leftItems és rightItems elemszáma egyezik, a correctMatches minden bal id-hoz pontosan egy, egyedi jobb id-t rendel.',
     '5. Minden kérdésnek van category és explanation mezője.',
     '6. Az opciók hossza hasonló, és a helyes válasz nem a leghosszabb. Ha bármelyik opcióban van zárójel, idézőjel vagy szám, a többiben is van hasonló elem, így egyik sem lóg ki formailag.',
+    '7. Minden template-ben minden [[azonosító]] helyőrzőhöz pontosan egy megoldás tartozik (blanks, selects vagy correctDrops), és nincs fölösleges megoldáskulcs.',
+    '8. Minden select correct értéke betűre egyezően szerepel a saját options tömbjében, és minden correctDrops érték szerepel a bankban.',
+    '9. A composite minden részének van kind mezője ("checkbox" vagy "cloze_select"), és a checkbox opciók correct mezője logikai érték (true/false), nem szöveg.',
+    '10. A template és contextHtml mezőkben csak a megengedett HTML címkék szerepelnek, a <, > és & jelek pedig &lt;, &gt;, &amp; alakban.',
     '',
     'Add vissza most a kész JSON-t (konkrét file-t), semmi mást.',
   ].join('\n');
@@ -707,7 +921,7 @@ function renderQuestion() {
   $('status-strip').classList.remove('is-correct', 'is-wrong', 'strip-tier-2', 'strip-tier-3', 'strip-tier-4');
   $('q-index-label').textContent = pad(state.idx + 1);
   $('q-category-label').textContent = q.category || '';
-  $('q-type-label').textContent = q.type === 'mcq' ? 'MCQ' : 'MATCH';
+  $('q-type-label').textContent = TYPE_LABELS[q.type] || String(q.type).toUpperCase();
   $('q-title').textContent = q.question;
 
   const expEl = $('q-explanation');
@@ -723,8 +937,10 @@ function renderQuestion() {
 
   const body = $('q-body');
   body.textContent = '';
-  if (q.type === 'mcq') renderMcq(body, q);
-  else renderMatching(body, q);
+  state.controls = [];
+  state.dropValues = {};
+  state.selectedToken = null;
+  RENDERERS[q.type](body, q);
 }
 
 function renderMcq(body, q) {
@@ -797,6 +1013,325 @@ function refreshMatchOptions() {
   });
 }
 
+/* ---------- Biztonságos sablonok (cloze, composite, drag & drop) ----------
+   A sablonok HTML-t tartalmazhatnak (felső index, dőlt változó, mátrix), de a kérdésbank
+   feltöltött fájl, ezért csak engedélyezett címkéket, a class attribútumot és két
+   rácsstílust tartunk meg. Script, eseménykezelő, link és kép nem kerülhet az oldalba. */
+
+const TEMPLATE_TAGS = new Set(['SPAN', 'DIV', 'P', 'SUP', 'SUB', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'SMALL', 'CODE', 'BR', 'UL', 'OL', 'LI']);
+const TEMPLATE_DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'NOSCRIPT', 'SVG', 'MATH', 'TITLE', 'TEXTAREA', 'SELECT', 'BUTTON', 'INPUT', 'FORM']);
+const TEMPLATE_STYLE_PROPS = ['grid-template-columns', 'gap'];
+
+function sanitizeInto(src, dest) {
+  src.childNodes.forEach((child) => {
+    if (child.nodeType === Node.TEXT_NODE) {
+      dest.appendChild(document.createTextNode(child.nodeValue));
+      return;
+    }
+    if (child.nodeType !== Node.ELEMENT_NODE) return;
+    const tag = child.tagName.toUpperCase();
+    if (TEMPLATE_DROP_TAGS.has(tag)) return;
+    // Ismeretlen, de ártalmatlan címkék (pl. <a>) helyett csak a szövegüket tartjuk meg
+    if (!TEMPLATE_TAGS.has(tag)) {
+      sanitizeInto(child, dest);
+      return;
+    }
+    const clean = document.createElement(tag.toLowerCase());
+    const cls = child.getAttribute('class');
+    if (cls) clean.className = cls;
+    TEMPLATE_STYLE_PROPS.forEach((prop) => {
+      const value = child.style && child.style.getPropertyValue(prop);
+      if (value) clean.style.setProperty(prop, value);
+    });
+    sanitizeInto(child, clean);
+    dest.appendChild(clean);
+  });
+}
+
+// A sablont szűrt DOM-má alakítja, és a [[azonosító]] helyőrzőket a makeControl által adott elemre cseréli
+function buildTemplate(html, makeControl) {
+  const parsed = new DOMParser().parseFromString(String(html), 'text/html');
+  const root = document.createElement('div');
+  sanitizeInto(parsed.body, root);
+
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  while (walker.nextNode()) textNodes.push(walker.currentNode);
+  textNodes.forEach((node) => {
+    const parts = node.nodeValue.split(/\[\[(\w+)\]\]/);
+    if (parts.length === 1) return;
+    const frag = document.createDocumentFragment();
+    parts.forEach((part, i) => {
+      if (i % 2 === 0) {
+        if (part) frag.appendChild(document.createTextNode(part));
+      } else {
+        const control = makeControl(part);
+        if (control) frag.appendChild(control);
+      }
+    });
+    node.replaceWith(frag);
+  });
+
+  const out = document.createDocumentFragment();
+  while (root.firstChild) out.appendChild(root.firstChild);
+  return out;
+}
+
+/* ---------- Kitöltős típusok ---------- */
+
+const TYPE_LABELS = {
+  mcq: 'MCQ',
+  matching: 'MATCH',
+  cloze_input: 'FORMULA INPUT',
+  cloze_select: 'INLINE SELECT',
+  composite: 'COMPOSITE',
+  drag_drop: 'DRAG & DROP',
+};
+
+const FILL_HINTS = {
+  cloze_input: 'TÖLTSD KI MINDEN MEZŐT',
+  cloze_select: 'VÁLASSZ MINDEN LISTÁBÓL',
+  composite: 'TÖLTSD KI A LEGÖRDÜLŐKET',
+  drag_drop: 'TÖLTSD KI MINDEN MEZŐT',
+};
+
+const NUMERIC_RE = /^[-+−]?\d+(?:[.,]\d+)?$/;
+
+// Kis- és nagybetű, felesleges szóköz és tizedesvessző/-pont nem számít eltérésnek
+function normalizeAnswer(value) {
+  let s = String(value).trim().replace(/\s+/g, ' ').toLowerCase().replace(/^−/, '-');
+  if (NUMERIC_RE.test(s)) s = s.replace(',', '.').replace(/^\+/, '');
+  return s;
+}
+
+function answerList(spec) {
+  return (Array.isArray(spec) ? spec : [spec]).map(String);
+}
+
+// A vezérlőt egy inline tárolóba tesszük, hogy hibás válasznál mellé írhassuk a helyeset
+function registerControl(control) {
+  const wrap = el('span', 'cloze-wrap');
+  wrap.appendChild(control.node);
+  control.wrap = wrap;
+  state.controls.push(control);
+  return wrap;
+}
+
+function renderClozeInput(body, q) {
+  // Minden mező azonos szélességű, így a mező mérete nem árulja el az egyes válaszok hosszát
+  const longest = Math.max(...Object.values(q.blanks).flatMap(answerList).map((a) => a.length));
+  const width = `${Math.min(18, Math.max(3.1, longest * 0.62 + 1.4)).toFixed(2)}rem`;
+
+  const box = el('div', 'math-expr p-5 border border-[#262626] bg-[#0a0a0a] text-slate-200 overflow-x-auto');
+  box.appendChild(buildTemplate(q.template, (id) => {
+    if (!Object.prototype.hasOwnProperty.call(q.blanks, id)) return null;
+    const answers = answerList(q.blanks[id]);
+    const input = el('input', 'cloze-input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('aria-label', `Kitöltendő mező (${id})`);
+    if (answers.every((a) => NUMERIC_RE.test(a.trim()))) input.inputMode = 'decimal';
+    input.style.width = width;
+    return registerControl({ kind: 'input', node: input, accepted: answers.map(normalizeAnswer), display: answers[0] });
+  }));
+  body.appendChild(box);
+}
+
+function makeInlineSelect(id, spec) {
+  if (!spec) return null;
+  const select = el('select', 'cloze-select minimal-select');
+  select.setAttribute('aria-label', `Legördülő (${id})`);
+  const placeholder = el('option', null, 'Válassz...');
+  placeholder.value = '';
+  select.appendChild(placeholder);
+  spec.options.forEach((o) => {
+    const opt = el('option', null, String(o));
+    opt.value = String(o);
+    select.appendChild(opt);
+  });
+  return registerControl({ kind: 'select', node: select, expected: String(spec.correct), display: String(spec.correct) });
+}
+
+function renderClozeSelect(body, q) {
+  const box = el('div', 'p-5 border border-[#262626] bg-[#0a0a0a] font-sans text-base leading-loose text-slate-200');
+  box.appendChild(buildTemplate(q.template, (id) => makeInlineSelect(id, q.selects[id])));
+  body.appendChild(box);
+}
+
+function renderComposite(body, q) {
+  const wrap = el('div', 'space-y-5');
+  q.parts.forEach((part) => {
+    const box = el('div', 'p-4 border border-[#262626] bg-[#0a0a0a]');
+    if (part.label) box.appendChild(el('div', 'font-mono text-xs tracking-wider text-cyan-400 mb-3', part.label));
+
+    if (part.kind === 'checkbox') {
+      const list = el('div', 'space-y-2');
+      part.options.forEach((opt) => {
+        const row = el('label', 'comp-chk-row flex items-center gap-3 px-3 py-2.5 border border-[#262626] bg-[#141414] hover:border-slate-600 cursor-pointer transition');
+        const check = el('input', 'w-4 h-4 shrink-0 accent-cyan-400 cursor-pointer');
+        check.type = 'checkbox';
+        row.append(check, el('span', 'font-sans text-sm text-slate-200', opt.text));
+        state.controls.push({ kind: 'check', node: check, row, expected: opt.correct });
+        list.appendChild(row);
+      });
+      box.appendChild(list);
+    } else {
+      const line = el('div', 'font-sans text-sm sm:text-base leading-loose text-slate-200');
+      line.appendChild(buildTemplate(part.template, (id) => makeInlineSelect(id, part.selects[id])));
+      box.appendChild(line);
+    }
+    wrap.appendChild(box);
+  });
+  body.appendChild(wrap);
+}
+
+/* ---------- Drag & drop ---------- */
+
+function selectToken(token) {
+  if (state.evaluated) return;
+  const same = state.selectedToken === token.dataset.value && token.classList.contains('is-selected');
+  document.querySelectorAll('.dd-token').forEach((t) => {
+    t.classList.remove('is-selected');
+    t.setAttribute('aria-pressed', 'false');
+  });
+  state.selectedToken = same ? null : token.dataset.value;
+  if (!same) {
+    token.classList.add('is-selected');
+    token.setAttribute('aria-pressed', 'true');
+  }
+}
+
+function setSlotValue(slot, value) {
+  state.dropValues[slot.dataset.dropId] = value;
+  slot.textContent = value;
+  slot.classList.add('has-value');
+  slot.setAttribute('aria-label', `Célmező (${slot.dataset.dropId}): ${value}`);
+}
+
+function clearSlot(slot) {
+  delete state.dropValues[slot.dataset.dropId];
+  slot.textContent = '';
+  slot.classList.remove('has-value');
+  slot.setAttribute('aria-label', `Célmező (${slot.dataset.dropId}): üres`);
+}
+
+// Kattintás: ha van kiválasztott token, beillesztjük; ha nincs, a kitöltött mezőt kiürítjük
+function onSlotClick(slot) {
+  if (state.evaluated) return;
+  if (state.selectedToken !== null) setSlotValue(slot, state.selectedToken);
+  else if (Object.prototype.hasOwnProperty.call(state.dropValues, slot.dataset.dropId)) clearSlot(slot);
+}
+
+function makeSlot(id, expected) {
+  const slot = el('button', 'dd-slot');
+  slot.type = 'button';
+  slot.dataset.dropId = id;
+  slot.setAttribute('aria-label', `Célmező (${id}): üres`);
+  slot.addEventListener('click', () => onSlotClick(slot));
+  slot.addEventListener('dragover', (e) => {
+    if (state.evaluated) return;
+    e.preventDefault();
+    slot.classList.add('is-over');
+  });
+  slot.addEventListener('dragleave', () => slot.classList.remove('is-over'));
+  slot.addEventListener('drop', (e) => {
+    if (state.evaluated) return;
+    e.preventDefault();
+    slot.classList.remove('is-over');
+    const value = e.dataTransfer.getData('text/plain');
+    if (value) setSlotValue(slot, value);
+  });
+  return registerControl({ kind: 'slot', node: slot, id, expected: String(expected), display: String(expected) });
+}
+
+function renderDragDrop(body, q) {
+  const wrap = el('div', 'space-y-5');
+
+  // Tokenbank: a tokenek többször is felhasználhatók
+  const bankBox = el('div', 'p-3.5 border border-[#262626] bg-[#0a0a0a]');
+  bankBox.appendChild(el('div', 'font-mono text-[10px] tracking-[0.18em] uppercase text-slate-500 mb-2.5',
+    'Húzd a mezőbe, vagy kattints egy elemre, majd a célmezőre. Kitöltött mezőre kattintva törölheted.'));
+  const tokens = el('div', 'flex flex-wrap gap-2');
+  const values = q.bank.map(String);
+  ($('shuffle-toggle').checked ? shuffle(values) : values).forEach((value) => {
+    const token = el('button', 'dd-token', value);
+    token.type = 'button';
+    token.draggable = true;
+    token.dataset.value = value;
+    token.setAttribute('aria-pressed', 'false');
+    token.addEventListener('click', () => selectToken(token));
+    token.addEventListener('dragstart', (e) => {
+      if (state.evaluated) {
+        e.preventDefault();
+        return;
+      }
+      e.dataTransfer.setData('text/plain', value);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+    tokens.appendChild(token);
+  });
+  bankBox.appendChild(tokens);
+  wrap.appendChild(bankBox);
+
+  if (q.contextHtml) {
+    const context = el('div', 'px-2 text-slate-200');
+    context.appendChild(buildTemplate(q.contextHtml, () => null));
+    wrap.appendChild(context);
+  }
+
+  const itemsBox = el('div', 'p-4 sm:p-5 border border-[#262626] bg-[#0a0a0a] font-sans text-sm sm:text-base text-slate-200 space-y-2.5');
+  q.items.forEach((item) => {
+    const line = el('div', 'leading-loose');
+    line.appendChild(buildTemplate(item.template, (id) =>
+      (Object.prototype.hasOwnProperty.call(q.correctDrops, id) ? makeSlot(id, q.correctDrops[id]) : null)));
+    itemsBox.appendChild(line);
+  });
+  wrap.appendChild(itemsBox);
+
+  body.appendChild(wrap);
+}
+
+const RENDERERS = {
+  mcq: renderMcq,
+  matching: renderMatching,
+  cloze_input: renderClozeInput,
+  cloze_select: renderClozeSelect,
+  composite: renderComposite,
+  drag_drop: renderDragDrop,
+};
+
+/* ---------- Kitöltős típusok kiértékelése ---------- */
+
+function isControlFilled(c) {
+  if (c.kind === 'input') return c.node.value.trim() !== '';
+  if (c.kind === 'select') return c.node.value !== '';
+  if (c.kind === 'slot') return Object.prototype.hasOwnProperty.call(state.dropValues, c.id);
+  return true; // jelölőnégyzetnél az üresen hagyás is válasz
+}
+
+function gradeControl(c) {
+  if (c.kind === 'check') {
+    const ok = c.node.checked === c.expected;
+    c.node.disabled = true;
+    c.row.classList.remove('hover:border-slate-600', 'cursor-pointer');
+    if (c.expected) c.row.classList.add(c.node.checked ? 'ans-ok' : 'ans-missed');
+    else if (c.node.checked) c.row.classList.add('ans-bad');
+    return ok;
+  }
+
+  let ok;
+  if (c.kind === 'input') ok = c.accepted.includes(normalizeAnswer(c.node.value));
+  else if (c.kind === 'select') ok = c.node.value === c.expected;
+  else ok = String(state.dropValues[c.id]) === c.expected;
+
+  c.node.disabled = true;
+  c.node.classList.add(ok ? 'ans-ok' : 'ans-bad');
+  if (!ok) c.wrap.appendChild(el('span', 'answer-fix', `→ ${c.display}`));
+  return ok;
+}
+
 /* ---------- Kiértékelés ---------- */
 
 function setHint(text) {
@@ -824,6 +1359,16 @@ function checkCurrentQuestion() {
       if (idx === q.correctAnswer) row.style.borderColor = '#10b981';
       else if (idx === chosen) row.style.borderColor = '#ef4444';
     });
+  } else if (q.type !== 'matching') {
+    // cloze_input, cloze_select, composite, drag_drop: közös, vezérlőnkénti kiértékelés
+    if (state.controls.some((c) => !isControlFilled(c))) return setHint(FILL_HINTS[q.type] || 'TÖLTSD KI MINDEN MEZŐT');
+    isCorrect = state.controls.map(gradeControl).every(Boolean);
+    document.querySelectorAll('.dd-token').forEach((t) => {
+      t.disabled = true;
+      t.draggable = false;
+      t.classList.remove('is-selected');
+    });
+    state.selectedToken = null;
   } else {
     const selects = Array.from(document.querySelectorAll('.match-dd'));
     if (selects.some((s) => !s.value)) return setHint('PÁROSÍTS MINDEN ELEMET');
@@ -972,7 +1517,8 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (state.evaluated) nextQuestion();
     else checkCurrentQuestion();
-  } else if (!state.evaluated && /^[1-9]$/.test(e.key)) {
+  } else if (!e.target.matches('input[type="text"], textarea') && !state.evaluated && /^[1-9]$/.test(e.key)) {
+    // Szövegmezőbe gépelt számjegy ne válasszon MCQ opciót
     const input = document.querySelectorAll('input[name="current_mcq"]')[Number(e.key) - 1];
     if (input) input.checked = true;
   }
