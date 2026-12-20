@@ -627,3 +627,32 @@ html.light .rank-step.is-current .rank-dot { box-shadow: 0 0 0 3px rgba(15, 23, 
 html.light .rank-current-tag { color: #334155; border-color: #cbd5e1; }
 html.light .rank-missing { color: #0f172a; }
 html.light .xp-pill-btn:focus-visible { outline-color: #475569; }
+
+/* ===== Egyedi görgetősáv =====
+   Vékony, szögletes, a téma szürkéihez illő sáv. A szabványos tulajdonságot a Firefox és az
+   újabb Chrome/Edge használja, a ::-webkit-scrollbar szabályokat a Safari és a régebbi Chrome. */
+html {
+  --scroll-thumb: #404040;
+  --scroll-thumb-hover: #737373;
+  --scroll-track: transparent;
+}
+html.light {
+  --scroll-thumb: #cbd5e1;
+  --scroll-thumb-hover: #94a3b8;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--scroll-track); }
+::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+  /* Átlátszó keret: a csúszka keskenyebbnek látszik, és nem ér a sáv széléhez */
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+::-webkit-scrollbar-corner { background: transparent; }
