@@ -178,6 +178,95 @@ function rankIndexForXp(val) {
   return idx;
 }
 
+// Az aktuális rangon belüli haladás a következő rangig (0-100); a legmagasabb rangon 100
+function rankProgressPct(idx) {
+  const rank = RANKS[idx];
+  const next = RANKS[idx + 1];
+  if (!next) return 100;
+  const pct = Math.round(((state.xp - rank.minXp) / (next.minXp - rank.minXp)) * 100);
+  return Math.min(100, Math.max(0, pct));
+}
+
+function formatXp(value) {
+  return Math.round(value).toLocaleString('hu-HU');
+}
+
+/* ---------- Rangok idővonala (felugró ablak) ---------- */
+
+function renderRankTimeline() {
+  const idx = rankIndexForXp(state.xp);
+  const next = RANKS[idx + 1];
+  $('rank-dialog-summary').textContent = next
+    ? `${formatXp(state.xp)} XP · jelenlegi rang: ${RANKS[idx].name}`
+    : `${formatXp(state.xp)} XP · elérted a legmagasabb rangot (${RANKS[idx].name})`;
+
+  const list = $('rank-timeline');
+  list.textContent = '';
+  // Csak az elért rangok és a következő rang látszik, a többi zárolva marad
+  const lastVisible = Math.min(idx + 1, RANKS.length - 1);
+  const lockedCount = RANKS.length - 1 - lastVisible;
+
+  RANKS.slice(0, lastVisible + 1).forEach((rank, i) => {
+    const reached = i <= idx;
+    const li = el('li', `rank-step${reached ? ' is-reached' : ''}${i === idx ? ' is-current' : ''}`);
+    if (i === idx) li.setAttribute('aria-current', 'step');
+
+    // Bal oldali csík: pötty a rang színében, alatta a következő rangig tartó szakasz
+    const rail = el('div', 'rank-rail');
+    rail.appendChild(el('span', `rank-dot ${rank.bar}`));
+    // Szakasz a következő sorig (az utolsó látható rang alatt csak akkor, ha jön zárolt sor)
+    if (i < lastVisible || lockedCount > 0) {
+      const seg = el('span', 'rank-seg');
+      const fill = el('span', `rank-seg-fill ${rank.bar}`);
+      fill.style.height = `${i < idx ? 100 : i === idx ? rankProgressPct(idx) : 0}%`;
+      seg.appendChild(fill);
+      rail.appendChild(seg);
+    }
+
+    const info = el('div', 'rank-info');
+    const head = el('div', 'flex items-center gap-2 flex-wrap');
+    head.appendChild(el('span', `rank-name font-mono text-xs font-bold tracking-[0.14em] ${rank.color}`, rank.name));
+    if (i === idx) head.appendChild(el('span', 'rank-current-tag font-mono text-[10px] tracking-widest px-1.5 py-0.5 border', 'JELENLEGI'));
+    info.appendChild(head);
+    info.appendChild(el('div', 'font-mono text-[11px] text-slate-500 mt-0.5', `${formatXp(rank.minXp)} XP-től`));
+    // Csak az első még el nem ért rangnál írjuk ki, mennyi hiányzik
+    if (i === idx + 1) {
+      info.appendChild(el('div', 'rank-missing font-mono text-[11px] font-bold mt-1', `még ${formatXp(rank.minXp - state.xp)} XP hiányzik`));
+    }
+
+    li.append(rail, info);
+    list.appendChild(li);
+  });
+
+  // Zárolt rangok összevonva: se név, se szín, csak a darabszám
+  if (lockedCount > 0) {
+    const li = el('li', 'rank-step is-locked');
+    const rail = el('div', 'rank-rail');
+    rail.appendChild(el('span', 'rank-dot rank-dot-locked'));
+    const info = el('div', 'rank-info');
+    info.appendChild(el('div', 'rank-name font-mono text-xs font-bold tracking-[0.3em] text-slate-500', '????'));
+    info.appendChild(el('div', 'font-mono text-[11px] text-slate-500 mt-0.5', `+${lockedCount} more`));
+    li.append(rail, info);
+    li.setAttribute('aria-label', `További ${lockedCount} zárolt rang`);
+    list.appendChild(li);
+  }
+}
+
+function openRankDialog() {
+  const dialog = $('rank-dialog');
+  renderRankTimeline();
+  if (!dialog.open) dialog.showModal();
+  const current = $('rank-timeline').querySelector('.is-current');
+  if (current) current.scrollIntoView({ block: 'center' });
+}
+
+$('xp-pill').addEventListener('click', openRankDialog);
+$('rank-dialog-close').addEventListener('click', () => $('rank-dialog').close());
+// A háttérre (az ablakon kívülre) kattintva bezárul
+$('rank-dialog').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.close();
+});
+
 function updateRankUI(leveledUp = false) {
   const idx = rankIndexForXp(state.xp);
   const rank = RANKS[idx];
@@ -187,11 +276,7 @@ function updateRankUI(leveledUp = false) {
   badge.textContent = rank.name;
   badge.className = `font-mono text-[9px] sm:text-[10px] font-bold tracking-[0.14em] uppercase truncate ${rank.color}`;
 
-  let pct = 100;
-  if (next) {
-    pct = Math.round(((state.xp - rank.minXp) / (next.minXp - rank.minXp)) * 100);
-    pct = Math.min(100, Math.max(0, pct));
-  }
+  const pct = rankProgressPct(idx);
   const bar = $('rank-progress-fill');
   bar.style.width = `${pct}%`;
   bar.className = `h-full transition-all duration-300 ${rank.bar}`;
@@ -821,7 +906,7 @@ function buildBankPrompt() {
     '9. A composite minden részének van kind mezője ("checkbox" vagy "cloze_select"), és a checkbox opciók correct mezője logikai érték (true/false), nem szöveg.',
     '10. A template és contextHtml mezőkben csak a megengedett HTML címkék szerepelnek, a <, > és & jelek pedig &lt;, &gt;, &amp; alakban.',
     '',
-    'Add vissza most a kész JSON-t (konkrét file-t), semmi mást.',
+    'Add vissza most a kész JSON-t (konkrét, letölthető file-t), semmi mást.',
   ].join('\n');
 }
 
@@ -1510,6 +1595,7 @@ document.addEventListener('keydown', (e) => {
   // Legördülőkben és fájlmezőben a billentyűk a saját működésüket szolgálják
   if (e.target.matches('select, input[type="file"]')) return;
   if ($('quiz-card').classList.contains('hidden')) return;
+  if ($('rank-dialog').open) return; // nyitott rangablaknál a billentyűk ne a kérdésre hassanak
   // Fókuszban lévő gombnál az Enter a gomb saját műveletét indítja
   if (e.key === 'Enter' && e.target.closest('button, a')) return;
 
