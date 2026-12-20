@@ -641,14 +641,19 @@ html.light {
   --scroll-thumb-hover: #94a3b8;
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+/* A szabványos tulajdonság csak Firefoxban: a Chrome/Edge ezt látva figyelmen kívül hagyná a
+   szögletes ::-webkit-scrollbar stílust, és a saját lekerekített csúszkáját rajzolná */
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
 }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--scroll-track); }
 ::-webkit-scrollbar-thumb {
+  border-radius: 0;
   background-color: var(--scroll-thumb);
   /* Átlátszó keret: a csúszka keskenyebbnek látszik, és nem ér a sáv széléhez */
   border: 2px solid transparent;
